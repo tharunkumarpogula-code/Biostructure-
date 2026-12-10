@@ -1,0 +1,136 @@
+export type Database =
+  | "UniProt"
+  | "RCSB PDB"
+  | "AlphaFold DB"
+  | "NCBI Gene"
+  | "InterPro";
+
+export interface EvidenceField {
+  label: string;
+  value: string;
+}
+
+export interface EvidenceRecord {
+  database: Database;
+  id: string;
+  title: string;
+  subtitle?: string;
+  fields: EvidenceField[];
+  url?: string;
+}
+
+export interface ChainInfo {
+  id: string;
+  residues: number;
+  sequence: string;
+}
+
+export interface LigandInfo {
+  resn: string;
+  chain: string;
+  resi: string;
+}
+
+export interface StructureInfo {
+  id?: string;
+  source?: string;
+  kind?: string;
+  title?: string;
+  n_chains: number;
+  n_residues: number;
+  n_atoms: number;
+  chains: ChainInfo[];
+  ligands: LigandInfo[];
+  n_ligands?: number;
+  pymol_version?: string;
+  objects?: string[];
+  rendered_at?: number;
+  style?: string;
+  color?: string;
+}
+
+export interface RenderImage {
+  url: string;
+  width: number;
+  height: number;
+  label: string;
+  angle?: number;
+}
+
+export interface RenderSpec {
+  source: string;
+  style?: string;
+  color?: string;
+  background?: string;
+  views?: string;
+  highlight_residues?: string[];
+  highlight_ligands?: boolean;
+  compare_with?: string | null;
+}
+
+export type Artifact =
+  | {
+      kind: "render";
+      id: string;
+      source: string;
+      caption?: string;
+      images: RenderImage[];
+      structure: StructureInfo;
+      spec: RenderSpec;
+    }
+  | {
+      kind: "structure";
+      id: string;
+      source: string;
+      label: string;
+      info?: StructureInfo;
+    }
+  | {
+      kind: "evidence";
+      id: string;
+      record: EvidenceRecord;
+    };
+
+export interface ToolTrace {
+  id: string;
+  name: string;
+  title: string;
+  args: Record<string, unknown>;
+  status: "running" | "ok" | "error";
+  summary?: string;
+  durationMs?: number;
+  startedAt: number;
+}
+
+export type AgentEvent =
+  | { type: "status"; message: string }
+  | { type: "text"; delta: string }
+  | { type: "thinking"; delta: string }
+  | { type: "tool_start"; id: string; name: string; title: string; args: Record<string, unknown> }
+  | {
+      type: "tool_end";
+      id: string;
+      name: string;
+      ok: boolean;
+      summary: string;
+      durationMs: number;
+    }
+  | { type: "artifact"; artifact: Artifact }
+  | { type: "error"; message: string }
+  | { type: "done" };
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  trace?: ToolTrace[];
+  createdAt: number;
+  error?: string;
+}
+
+export interface ModelInfo {
+  name: string;
+  parameterSize?: string;
+  size?: number;
+  supportsTools: boolean;
+}

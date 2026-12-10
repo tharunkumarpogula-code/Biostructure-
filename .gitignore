@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+.venv/
+__pycache__/
+*.pyc
+services/pymol/cache/
+services/pymol/renders/
+.env.local
+*.log
+.DS_Store

@@ -1,0 +1,5 @@
+pymol-open-source==3.2.0a0.post5859
+fastapi==0.129.0
+uvicorn[standard]==0.56.0
+httpx==0.29.0
+pydantic==2.14.4
