@@ -109,7 +109,12 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
                   <Chip>{render.spec.style ?? "cartoon"}</Chip>
                   <Chip>{render.spec.color ?? "spectrum"}</Chip>
                   {render.spec.highlight_ligands && <Chip>ligands</Chip>}
-                  {render.structure.n_chains > 0 && <Chip>{render.structure.n_chains} chains</Chip>}
+                  {render.structure.n_chains > 0 && (
+                    <Chip>
+                      {render.structure.n_chains}{" "}
+                      {render.structure.n_chains === 1 ? "chain" : "chains"}
+                    </Chip>
+                  )}
                 </div>
               </div>
             </button>

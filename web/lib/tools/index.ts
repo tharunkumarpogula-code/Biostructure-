@@ -55,5 +55,3 @@ export function toolTitle(name: string, args: Record<string, unknown>): string {
       return name;
   }
 }
-
-export { getProtein, searchProteins };

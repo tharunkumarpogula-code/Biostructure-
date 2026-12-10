@@ -6,6 +6,15 @@ show, and renders it **with PyMOL** next to an interactive 3D viewer.
 
 Everything runs on your machine: a local LLM (Ollama), local database calls, local PyMOL rendering.
 
+![Structure studio](docs/structure-view.png)
+
+*Left: streaming answer with the tool timeline. Right: PyMOL ray-traced EGFR kinase domain with
+erlotinib highlighted, and the interactive viewer behind the "3D" tab.*
+
+![Evidence cards](docs/evidence-view.png)
+
+*Every UniProt / PDB / AlphaFold / InterPro record the agent consulted, with source links.*
+
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │  Browser · Next.js 16 (App Router, React 19, Tailwind v4)                    │
