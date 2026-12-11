@@ -27,10 +27,10 @@ interface Props {
 }
 
 const TABS: { id: StudioTab; label: string; icon: React.ElementType }[] = [
-  { id: "structure", label: "3D", icon: Layers3 },
-  { id: "renders", label: "Renders", icon: ImageIcon },
-  { id: "evidence", label: "Data", icon: Database },
-  { id: "activity", label: "Activity", icon: Sparkles },
+  { id: "structure", label: "Structure", icon: Layers3 },
+  { id: "renders", label: "Plates", icon: ImageIcon },
+  { id: "evidence", label: "Records", icon: Database },
+  { id: "activity", label: "Procedure", icon: Sparkles },
 ];
 
 export default function Studio(props: Props) {
@@ -42,39 +42,54 @@ export default function Studio(props: Props) {
   };
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-2.5 p-3 pl-0 max-lg:h-full max-lg:p-3">
-      {/* tabs */}
-      <div className="flex items-center gap-1 rounded-xl border border-white/8 bg-white/[0.02] p-1">
-        {TABS.map((tabItem) => {
+    <section className="flex min-h-0 flex-1 flex-col gap-2.5 p-3 max-lg:h-full">
+      <div className="flex items-stretch border border-rule bg-card/70">
+        {TABS.map((tabItem, index) => {
           const Icon = tabItem.icon;
           const active = props.tab === tabItem.id;
           return (
             <button
               key={tabItem.id}
               onClick={() => props.onTab(tabItem.id)}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-                active
-                  ? "bg-white/8 text-slate-100 shadow-sm"
-                  : "text-slate-500 hover:text-slate-300"
+              className={`group relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2.5 transition ${
+                active ? "bg-paper" : "hover:bg-paper/60"
               }`}
             >
-              <Icon className="size-3.5" />
-              <span className="max-sm:hidden">{tabItem.label}</span>
+              <span
+                className={`hidden font-mono text-[8.5px] tracking-[0.1em] sm:inline ${
+                  active ? "text-brass" : "text-ink-faint/70"
+                }`}
+              >
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <Icon
+                className={`size-3.5 shrink-0 ${active ? "text-ink" : "text-ink-faint"}`}
+              />
+              <span
+                className={`font-serif text-[12px] tracking-tight ${
+                  active ? "font-semibold text-ink" : "text-ink-soft"
+                }`}
+              >
+                {tabItem.label}
+              </span>
               {counts[tabItem.id] > 0 && (
                 <span
-                  className={`rounded-full px-1.5 py-px text-[10px] ${
-                    active ? "bg-cyan-400/20 text-cyan-200" : "bg-white/6 text-slate-500"
+                  className={`rounded-none border px-1 py-px font-mono text-[8.5px] leading-none ${
+                    active
+                      ? "border-ink/30 bg-ink text-paper"
+                      : "border-rule bg-paper-2 text-ink-faint"
                   }`}
                 >
                   {counts[tabItem.id]}
                 </span>
               )}
+              {active && <span className="absolute inset-x-2 -bottom-px h-[2px] bg-ink" />}
             </button>
           );
         })}
         {props.rendering && (
-          <span className="flex shrink-0 items-center gap-1.5 rounded-lg bg-cyan-400/10 px-2 py-1 text-[11px] text-cyan-200">
-            <Loader2 className="size-3 animate-spin" /> rendering
+          <span className="flex shrink-0 items-center gap-1.5 border-l border-rule bg-paper-2 px-2 font-mono text-[8.5px] uppercase tracking-[0.12em] text-ink-soft">
+            <Loader2 className="size-3 animate-spin text-brass" /> exposing
           </span>
         )}
       </div>
@@ -90,7 +105,7 @@ export default function Studio(props: Props) {
         )}
 
         {props.tab === "renders" && (
-          <div className="h-full overflow-y-auto rounded-xl border border-white/8 bg-white/[0.015]">
+          <div className="h-full overflow-y-auto border border-rule bg-card/70">
             <RenderGallery
               renders={props.renders}
               onManualRender={props.onManualRender}
@@ -101,13 +116,13 @@ export default function Studio(props: Props) {
         )}
 
         {props.tab === "evidence" && (
-          <div className="h-full overflow-y-auto rounded-xl border border-white/8 bg-white/[0.015]">
+          <div className="h-full overflow-y-auto border border-rule bg-card/70">
             <EvidencePanel records={props.evidence} />
           </div>
         )}
 
         {props.tab === "activity" && (
-          <div className="h-full overflow-y-auto rounded-xl border border-white/8 bg-white/[0.015]">
+          <div className="h-full overflow-y-auto border border-rule bg-card/70">
             <ActivityPanel steps={props.steps} thinking={props.thinking} busy={props.busy} />
           </div>
         )}

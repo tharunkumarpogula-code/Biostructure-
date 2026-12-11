@@ -1,20 +1,39 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-ink-950: #05080d;
-  --color-ink-900: #080d15;
-  --color-ink-800: #0d1420;
-  --color-ink-700: #131c2b;
-  --color-accent: #22d3ee;
-  --color-accent-2: #a78bfa;
+  --font-sans: var(--font-plex-sans);
+  --font-serif: var(--font-source-serif);
+  --font-mono: var(--font-plex-mono);
+
+  /* Archival paper & ink */
+  --color-paper: #f5f1e8;
+  --color-paper-2: #efe9dc;
+  --color-paper-3: #e6ddcb;
+  --color-card: #fbf8f1;
+  --color-ink: #1b1a17;
+  --color-ink-soft: #45413a;
+  --color-ink-faint: #7b7466;
+  --color-rule: #d5cdbb;
+  --color-rule-strong: #b6ab94;
+
+  /* Laboratory accents */
+  --color-brass: #96702a;
+  --color-brass-soft: #c9a85c;
+  --color-lab-green: #1f513f;
+  --color-lab-green-soft: #2f7d5f;
+  --color-cobalt: #244d7b;
+  --color-oxblood: #7a2c2c;
+
+  /* Indicator lamps */
+  --color-lamp: #2f7d4f;
+  --color-lamp-warn: #a9791f;
+  --color-lamp-down: #a33b32;
 }
 
 :root {
-  color-scheme: dark;
-  --background: #05080d;
-  --foreground: #e8edf6;
+  color-scheme: light;
+  --background: #f5f1e8;
+  --foreground: #1b1a17;
 }
 
 html,
@@ -23,23 +42,28 @@ body {
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-plex-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   background-image:
-    radial-gradient(900px 500px at 12% -10%, rgba(34, 211, 238, 0.12), transparent 60%),
-    radial-gradient(800px 600px at 92% 0%, rgba(167, 139, 250, 0.1), transparent 55%),
-    radial-gradient(700px 500px at 60% 110%, rgba(16, 185, 129, 0.07), transparent 60%);
+    radial-gradient(1100px 650px at 50% -12%, rgba(255, 255, 255, 0.55), transparent 65%),
+    linear-gradient(rgba(27, 26, 23, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(27, 26, 23, 0.022) 1px, transparent 1px);
+  background-size:
+    auto,
+    28px 28px,
+    28px 28px;
   background-attachment: fixed;
 }
 
 ::selection {
-  background: rgba(34, 211, 238, 0.28);
+  background: rgba(201, 168, 92, 0.42);
+  color: #1b1a17;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  scrollbar-color: rgba(123, 116, 102, 0.38) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -48,24 +72,222 @@ body {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(123, 116, 102, 0.32);
   border-radius: 999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(123, 116, 102, 0.52);
 }
 
-@utility glass {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(14px);
-}
+/* ------------------------------------------------------------------ */
+/* Laboratory utility classes                                          */
+/* ------------------------------------------------------------------ */
 
-@utility card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02));
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.9rem;
+@layer components {
+  .lab-label {
+    font-family: var(--font-plex-mono), ui-monospace, monospace;
+    font-size: 9.5px;
+    line-height: 1.25;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-ink-faint);
+  }
+
+  .lab-label-strong {
+    color: var(--color-ink-soft);
+  }
+
+  .lab-stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: 1px solid var(--color-rule-strong);
+    background: var(--color-paper-2);
+    padding: 2px 6px;
+    font-family: var(--font-plex-mono), ui-monospace, monospace;
+    font-size: 8.5px;
+    line-height: 1.2;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-ink-soft);
+  }
+
+  .lab-panel {
+    background: var(--color-card);
+    border: 1px solid var(--color-rule);
+  }
+
+  .lab-inset {
+    background: rgba(27, 26, 23, 0.028);
+    border: 1px solid var(--color-rule);
+  }
+
+  /* Dark instrument seal used for the wordmark and empty states. */
+  .seal {
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--color-ink);
+    background: var(--color-ink);
+    color: var(--color-paper);
+    box-shadow:
+      inset 0 0 0 2px var(--color-paper),
+      inset 0 0 0 3px var(--color-rule-strong);
+  }
+
+  .led {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    flex: none;
+  }
+
+  .led-ok {
+    background: var(--color-lamp);
+    box-shadow: 0 0 0 3px rgba(47, 125, 79, 0.14);
+  }
+
+  .led-warn {
+    background: var(--color-lamp-warn);
+    box-shadow: 0 0 0 3px rgba(169, 121, 31, 0.14);
+  }
+
+  .led-down {
+    background: var(--color-lamp-down);
+    box-shadow: 0 0 0 3px rgba(163, 59, 50, 0.14);
+  }
+
+  /* A mounted plate / print frame. */
+  .plate-mat {
+    background:
+      radial-gradient(ellipse at 50% 40%, rgba(245, 241, 232, 0.04), transparent 70%),
+      #0a0e0c;
+    box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Faint measurement grid over the instrument screen. */
+  .instrument-grid {
+    background-image:
+      linear-gradient(rgba(245, 241, 232, 0.038) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245, 241, 232, 0.038) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(circle at 50% 45%, black 18%, transparent 78%);
+  }
+
+  .animate-rise {
+    animation: rise 0.35s ease-out both;
+  }
+
+  .thinking-dot {
+    animation: breathe 1.4s ease-in-out infinite;
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      rgba(27, 26, 23, 0.035) 0%,
+      rgba(27, 26, 23, 0.09) 50%,
+      rgba(27, 26, 23, 0.035) 100%
+    );
+    background-size: 800px 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Markdown inside the response column                               */
+  /* ---------------------------------------------------------------- */
+
+  .chat-md {
+    font-family: var(--font-source-serif), Georgia, "Times New Roman", serif;
+    font-size: 14px;
+    line-height: 1.68;
+    color: var(--color-ink-soft);
+  }
+
+  .chat-md > *:first-child {
+    margin-top: 0;
+  }
+
+  .chat-md > *:last-child {
+    margin-bottom: 0;
+  }
+
+  .chat-md p {
+    margin: 0.5rem 0;
+    line-height: 1.68;
+  }
+
+  .chat-md strong {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  .chat-md em {
+    color: var(--color-ink-soft);
+    font-style: italic;
+  }
+
+  .chat-md h1,
+  .chat-md h2,
+  .chat-md h3 {
+    font-family: var(--font-source-serif), Georgia, serif;
+    color: var(--color-ink);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin: 0.75rem 0 0.35rem;
+  }
+
+  .chat-md ul,
+  .chat-md ol {
+    margin: 0.55rem 0;
+    padding-left: 0;
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  .chat-md ul {
+    list-style: none;
+  }
+
+  .chat-md ol {
+    list-style: decimal;
+    padding-left: 1.2rem;
+  }
+
+  .chat-md li {
+    line-height: 1.62;
+  }
+
+  .chat-md ul > li {
+    position: relative;
+    padding-left: 1rem;
+  }
+
+  .chat-md ul > li::before {
+    content: "—";
+    position: absolute;
+    left: 0;
+    color: var(--color-brass);
+  }
+
+  .chat-md li::marker {
+    color: var(--color-brass);
+  }
+
+  .chat-md code {
+    font-family: var(--font-plex-mono), ui-monospace, monospace;
+    font-size: 0.84em;
+    background: rgba(27, 26, 23, 0.06);
+    color: var(--color-ink);
+    padding: 0.08rem 0.3rem;
+    border-radius: 2px;
+  }
+
+  .chat-md a {
+    color: var(--color-cobalt);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 
 @keyframes rise {
@@ -96,77 +318,4 @@ body {
   50% {
     opacity: 1;
   }
-}
-
-.animate-rise {
-  animation: rise 0.35s ease-out both;
-}
-
-.thinking-dot {
-  animation: breathe 1.4s ease-in-out infinite;
-}
-
-.skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.04) 0%,
-    rgba(255, 255, 255, 0.1) 50%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  background-size: 800px 100%;
-  animation: shimmer 1.6s linear infinite;
-}
-
-/* Markdown inside chat bubbles */
-.chat-md > *:first-child {
-  margin-top: 0;
-}
-
-.chat-md > *:last-child {
-  margin-bottom: 0;
-}
-
-.chat-md p {
-  margin: 0.5rem 0;
-  line-height: 1.65;
-}
-
-.chat-md strong {
-  color: #f1f5f9;
-  font-weight: 600;
-}
-
-.chat-md em {
-  color: #cbd5e1;
-}
-
-.chat-md ul,
-.chat-md ol {
-  margin: 0.5rem 0;
-  padding-left: 1.15rem;
-  display: grid;
-  gap: 0.3rem;
-}
-
-.chat-md li {
-  line-height: 1.6;
-}
-
-.chat-md li::marker {
-  color: rgba(34, 211, 238, 0.75);
-}
-
-.chat-md code {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.86em;
-  background: rgba(34, 211, 238, 0.1);
-  color: #a5f3fc;
-  padding: 0.08rem 0.3rem;
-  border-radius: 0.3rem;
-}
-
-.chat-md a {
-  color: #67e8f9;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }

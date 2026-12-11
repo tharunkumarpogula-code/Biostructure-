@@ -1,7 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, ImageIcon, Sparkles, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ImageIcon,
+  Sparkles,
+  X,
+} from "lucide-react";
 import type { Artifact } from "@/lib/types";
 
 type RenderArtifact = Extract<Artifact, { kind: "render" }>;
@@ -26,44 +33,48 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
   if (renders.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-        <div className="flex size-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03]">
-          <ImageIcon className="size-6 text-slate-500" />
+        <div className="flex size-14 items-center justify-center border border-rule-strong bg-card">
+          <ImageIcon className="size-6 text-ink-faint" strokeWidth={1.4} />
         </div>
         <div>
-          <p className="text-sm font-medium text-slate-300">No ray-traced images yet</p>
-          <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
-            PyMOL renders appear here. Ask the agent to visualise a structure, or generate one from
-            the loaded coordinates.
+          <p className="font-serif text-base text-ink">No plates exposed yet</p>
+          <p className="mx-auto mt-1 max-w-xs text-[11.5px] leading-relaxed text-ink-faint">
+            PyMOL ray-traces appear here as mounted plates. Ask the agent to visualise a structure,
+            or expose one from the mounted coordinates.
           </p>
         </div>
         {canRender && (
-          <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-1.5">
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2 border border-rule bg-card p-2">
+            <label htmlFor="plate-style" className="lab-label">
+              Style
+            </label>
             <select
+              id="plate-style"
               value={style}
               onChange={(e) => setStyle(e.target.value)}
-              className="rounded-lg bg-transparent px-2 py-1 text-xs text-slate-300 outline-none"
+              className="border border-rule bg-paper px-1.5 py-1 font-mono text-[10px] uppercase tracking-[0.04em] text-ink-soft outline-none"
             >
               {STYLES.map((s) => (
-                <option key={s} value={s} className="bg-slate-900">
+                <option key={s} value={s} className="bg-paper text-ink">
                   {s}
                 </option>
               ))}
             </select>
-            <label className="flex items-center gap-1.5 px-1 text-xs text-slate-400">
+            <label className="flex items-center gap-1.5 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-ink-soft">
               <input
                 type="checkbox"
                 checked={ligands}
                 onChange={(e) => setLigands(e.target.checked)}
-                className="accent-cyan-400"
+                className="accent-ink"
               />
               ligands
             </label>
             <button
               onClick={() => onManualRender?.(style, ligands)}
               disabled={busy}
-              className="flex items-center gap-1.5 rounded-lg bg-cyan-400/15 px-2.5 py-1.5 text-xs font-medium text-cyan-200 transition hover:bg-cyan-400/25 disabled:opacity-50"
+              className="flex items-center gap-1.5 border border-ink bg-ink px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-paper transition hover:bg-ink-soft disabled:border-rule-strong disabled:bg-paper-2 disabled:text-ink-faint"
             >
-              <Sparkles className="size-3.5" /> Ray-trace
+              <Sparkles className="size-3" /> Expose plate
             </button>
           </div>
         )}
@@ -74,7 +85,7 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
   return (
     <>
       <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
-        {renders.map((render) => {
+        {renders.map((render, plateIndex) => {
           const image = render.images[0];
           return (
             <button
@@ -83,29 +94,37 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
                 setOpen(render.id);
                 setIndex(0);
               }}
-              className="group card animate-rise overflow-hidden text-left transition hover:border-cyan-400/30"
+              className="group border border-rule bg-card p-2.5 text-left transition hover:border-ink/50 hover:shadow-[2px_2px_0_0_rgba(27,26,23,0.08)]"
             >
-              <div className="relative aspect-4/3 overflow-hidden bg-[#0b1220]">
+              <div className="plate-mat relative border border-ink/20 p-1">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={image.url}
                   alt={image.label}
-                  className="size-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                  className="aspect-4/3 w-full object-cover transition duration-500 group-hover:opacity-95"
                 />
-                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/80 to-transparent px-2.5 pb-2 pt-8">
-                  <span className="font-mono text-[11px] text-cyan-200">{render.source}</span>
-                  {render.images.length > 1 && (
-                    <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-slate-300">
-                      {render.images.length} views
-                    </span>
-                  )}
-                </div>
+                <span className="absolute left-2 top-2 border border-paper/25 bg-paper/95 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] text-ink">
+                  Plate {String(plateIndex + 1).padStart(2, "0")}
+                </span>
+                {render.images.length > 1 && (
+                  <span className="absolute right-2 top-2 border border-paper/20 bg-black/60 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-paper/80">
+                    {render.images.length} views
+                  </span>
+                )}
               </div>
-              <div className="space-y-1.5 px-3 py-2.5">
-                <p className="truncate text-xs font-medium text-slate-200">
+              <div className="mt-2 space-y-1.5">
+                <p className="truncate font-serif text-[13px] font-medium text-ink">
                   {render.caption ?? render.structure.title ?? render.source}
                 </p>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex items-center justify-between gap-2 border-t border-dotted border-rule pt-1.5">
+                  <span className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-ink-faint">
+                    {render.source}
+                  </span>
+                  <span className="shrink-0 font-mono text-[9px] text-ink-faint">
+                    {render.structure.n_residues} res
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1 pt-0.5">
                   <Chip>{render.spec.style ?? "cartoon"}</Chip>
                   <Chip>{render.spec.color ?? "spectrum"}</Chip>
                   {render.spec.highlight_ligands && <Chip>ligands</Chip>}
@@ -124,19 +143,20 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
 
       {active && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/70 p-4 backdrop-blur-sm sm:p-6"
           onClick={() => setOpen(null)}
         >
           <div
-            className="relative max-h-full w-full max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-[#080d16] shadow-2xl"
+            className="relative flex max-h-full w-full max-w-4xl flex-col border border-ink bg-paper shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/8 px-4 py-2.5">
+            <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2.5">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-slate-200">
+                <p className="lab-label">Plate inspection</p>
+                <p className="mt-0.5 truncate font-serif text-[15px] font-semibold text-ink">
                   {active.caption ?? active.structure.title ?? active.source}
                 </p>
-                <p className="font-mono text-[11px] text-slate-500">
+                <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-ink-faint">
                   {active.source} · {active.images[index]?.label} · {active.structure.n_residues}{" "}
                   residues · {active.structure.n_atoms} atoms
                 </p>
@@ -145,38 +165,43 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
                 <a
                   href={active.images[index]?.url}
                   download
-                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+                  className="flex size-8 items-center justify-center border border-rule bg-card text-ink-faint transition hover:border-ink hover:text-ink"
                   title="Download PNG"
                 >
-                  <Download className="size-4" />
+                  <Download className="size-3.5" />
                 </a>
                 <button
                   onClick={() => setOpen(null)}
-                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+                  className="flex size-8 items-center justify-center border border-rule bg-card text-ink-faint transition hover:border-ink hover:text-ink"
+                  title="Close"
                 >
-                  <X className="size-4" />
+                  <X className="size-3.5" />
                 </button>
               </div>
             </div>
 
-            <div className="relative bg-[#0b1220]">
+            <div className="plate-mat relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={active.images[index]?.url}
                 alt={active.images[index]?.label}
-                className="mx-auto max-h-[68vh] w-auto object-contain"
+                className="max-h-[66vh] w-auto object-contain"
               />
               {active.images.length > 1 && (
                 <>
                   <button
-                    onClick={() => setIndex((i) => (i - 1 + active.images.length) % active.images.length)}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full border border-white/10 bg-black/60 p-2 text-slate-200 transition hover:bg-black/80"
+                    onClick={() =>
+                      setIndex((i) => (i - 1 + active.images.length) % active.images.length)
+                    }
+                    className="absolute left-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center border border-paper/25 bg-black/60 text-paper transition hover:bg-black/80"
+                    title="Previous view"
                   >
                     <ChevronLeft className="size-4" />
                   </button>
                   <button
                     onClick={() => setIndex((i) => (i + 1) % active.images.length)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full border border-white/10 bg-black/60 p-2 text-slate-200 transition hover:bg-black/80"
+                    className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center border border-paper/25 bg-black/60 text-paper transition hover:bg-black/80"
+                    title="Next view"
                   >
                     <ChevronRight className="size-4" />
                   </button>
@@ -185,13 +210,15 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
             </div>
 
             {active.images.length > 1 && (
-              <div className="flex gap-2 border-t border-white/8 p-2.5">
+              <div className="flex gap-2 border-t border-rule p-2.5">
                 {active.images.map((image, i) => (
                   <button
                     key={image.url}
                     onClick={() => setIndex(i)}
-                    className={`overflow-hidden rounded-lg border transition ${
-                      i === index ? "border-cyan-400/60" : "border-white/8 hover:border-white/20"
+                    className={`overflow-hidden border p-0.5 transition ${
+                      i === index
+                        ? "border-ink bg-paper-3"
+                        : "border-rule hover:border-rule-strong"
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -209,7 +236,7 @@ export default function RenderGallery({ renders, onManualRender, busy, canRender
 
 function Chip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+    <span className="border border-rule bg-paper-2 px-1.5 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.1em] text-ink-faint">
       {children}
     </span>
   );

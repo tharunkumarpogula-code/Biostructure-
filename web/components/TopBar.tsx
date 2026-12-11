@@ -2,13 +2,11 @@
 
 import {
   Atom,
-  Check,
-  CircleDot,
+  ChevronDown,
   Cpu,
   MessageSquare,
   PanelRight,
   Plus,
-  TriangleAlert,
 } from "lucide-react";
 import type { ModelInfo } from "@/lib/types";
 
@@ -33,117 +31,130 @@ export default function TopBar({
   mobile,
   onMobile,
 }: Props) {
+  const selected = models.find((m) => m.name === model);
+
   return (
-    <header className="z-30 flex h-14 shrink-0 items-center gap-3 border-b border-white/8 bg-[#05080d]/80 px-3 backdrop-blur-xl">
-      <div className="flex items-center gap-2.5">
-        <div className="flex size-8 items-center justify-center rounded-xl border border-cyan-400/30 bg-gradient-to-br from-cyan-400/25 to-violet-500/20">
-          <Atom className="size-4.5 text-cyan-300" />
-        </div>
-        <div className="leading-tight">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[13.5px] font-semibold tracking-tight text-slate-100">
-              BioStructure Agent
-            </span>
-            <span className="rounded border border-emerald-400/25 bg-emerald-400/10 px-1 py-px text-[9px] font-semibold uppercase tracking-wider text-emerald-300">
-              local
-            </span>
+    <header className="relative z-30 shrink-0 border-b border-rule-strong bg-paper/95 backdrop-blur-sm">
+      <div className="h-[3px] bg-ink" />
+      <div className="flex h-[64px] items-center gap-2 px-2 sm:gap-4 sm:px-5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="seal size-9 shrink-0 sm:size-10">
+            <Atom className="size-4 sm:size-[18px]" strokeWidth={1.4} />
           </div>
-          <span className="text-[10.5px] text-slate-500">
-            structural biology copilot · PyMOL
-          </span>
-        </div>
-      </div>
-
-      <div className="ml-auto flex items-center gap-2">
-        <div className="hidden items-center gap-1.5 sm:flex">
-          <StatusPill
-            label="Ollama"
-            state={health === null ? "checking" : health.ollama ? "ok" : "down"}
-            detail={health === null ? "checking…" : health.ollama ? "connected" : "offline"}
-          />
-          <StatusPill
-            label="PyMOL"
-            state={health === null ? "checking" : health.pymol ? "ok" : "down"}
-            detail={
-              health === null
-                ? "checking…"
-                : pymolVersion
-                  ? `v${pymolVersion}`
-                  : health.pymol
-                    ? "ready"
-                    : "offline"
-            }
-          />
+          <div className="min-w-0 leading-tight">
+            <div className="flex items-center gap-2">
+              <span className="truncate font-serif text-[17px] font-semibold tracking-tight text-ink sm:text-[19px]">
+                BioStructure
+              </span>
+              <span className="lab-stamp hidden sm:inline-flex">Local</span>
+            </div>
+            <p className="lab-label mt-0.5 truncate text-[8.5px] tracking-[0.12em] sm:text-[9.5px] sm:tracking-[0.16em]">
+              <span className="sm:hidden">Structural biology lab</span>
+              <span className="hidden sm:inline">
+                Structural biology laboratory · workstation 01
+              </span>
+            </p>
+          </div>
         </div>
 
-        <div className="relative flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1.5">
-          <Cpu className="size-3.5 text-slate-500" />
-          <select
-            value={model}
-            onChange={(e) => onModel(e.target.value)}
-            className="max-w-[150px] appearance-none bg-transparent pr-3 text-[11.5px] font-medium text-slate-200 outline-none"
-          >
-            {models.length === 0 && (
-              <option value="" className="bg-slate-900">
-                detecting models…
-              </option>
-            )}
-            {model && !models.some((m) => m.name === model) && (
-              <option value={model} className="bg-slate-900">
-                {model}
-              </option>
-            )}
-            {models.map((m) => (
-              <option key={m.name} value={m.name} className="bg-slate-900">
-                {m.name}
-                {m.supportsTools ? "" : " (no tools)"}
-              </option>
-            ))}
-          </select>
-          <span
-            className={`absolute right-2 size-1.5 rounded-full ${
-              models.find((m) => m.name === model)?.supportsTools === false
-                ? "bg-amber-400"
-                : "bg-emerald-400"
-            }`}
-            title={
-              models.find((m) => m.name === model)?.supportsTools === false
-                ? "This model does not advertise tool calling"
-                : "Tool calling supported"
-            }
-          />
-        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="hidden items-center gap-1.5 md:flex">
+            <StatusLamp
+              label="Ollama"
+              state={health === null ? "checking" : health.ollama ? "ok" : "down"}
+              detail={
+                health === null ? "checking" : health.ollama ? "connected" : "offline"
+              }
+            />
+            <StatusLamp
+              label="PyMOL"
+              state={health === null ? "checking" : health.pymol ? "ok" : "down"}
+              detail={
+                health === null
+                  ? "checking"
+                  : pymolVersion
+                    ? `v${pymolVersion}`
+                    : health.pymol
+                      ? "ready"
+                      : "offline"
+              }
+            />
+          </div>
 
-        <button
-          onClick={onNewChat}
-          className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11.5px] font-medium text-slate-300 transition hover:bg-white/[0.08]"
-        >
-          <Plus className="size-3.5" />
-          <span className="max-sm:hidden">New</span>
-        </button>
+          <div className="relative flex h-8 items-center gap-1 border border-rule bg-card px-1.5 sm:gap-1.5 sm:px-2">
+            <Cpu className="hidden size-3.5 shrink-0 text-ink-faint sm:block" />
+            <select
+              value={model}
+              onChange={(e) => onModel(e.target.value)}
+              aria-label="Model"
+              className="max-w-[86px] appearance-none bg-transparent pr-3 font-mono text-[9.5px] uppercase tracking-[0.04em] text-ink-soft outline-none sm:max-w-[132px] sm:pr-4 sm:text-[10px]"
+            >
+              {models.length === 0 && (
+                <option value="" className="bg-paper text-ink">
+                  detecting…
+                </option>
+              )}
+              {model && !models.some((m) => m.name === model) && (
+                <option value={model} className="bg-paper text-ink">
+                  {model}
+                </option>
+              )}
+              {models.map((m) => (
+                <option key={m.name} value={m.name} className="bg-paper text-ink">
+                  {m.name}
+                  {m.supportsTools ? "" : " (no tools)"}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-1.5 size-3 text-ink-faint" />
+            <span
+              className={`led ${
+                selected?.supportsTools === false ? "led-warn" : "led-ok"
+              }`}
+              title={
+                selected?.supportsTools === false
+                  ? "This model does not advertise tool calling"
+                  : "Tool calling supported"
+              }
+            />
+          </div>
 
-        <div className="flex rounded-lg border border-white/10 bg-white/[0.04] p-0.5 lg:hidden">
           <button
-            onClick={() => onMobile("chat")}
-            className={`rounded-md p-1.5 ${mobile === "chat" ? "bg-white/10 text-cyan-300" : "text-slate-500"}`}
-            aria-label="Chat"
+            onClick={onNewChat}
+            aria-label="New query"
+            className="flex h-8 items-center gap-1.5 border border-ink bg-transparent px-2 font-mono text-[10px] uppercase tracking-[0.12em] text-ink transition hover:bg-ink hover:text-paper sm:px-2.5"
           >
-            <MessageSquare className="size-3.5" />
+            <Plus className="size-3.5" />
+            <span className="hidden sm:inline">New query</span>
           </button>
-          <button
-            onClick={() => onMobile("studio")}
-            className={`rounded-md p-1.5 ${mobile === "studio" ? "bg-white/10 text-cyan-300" : "text-slate-500"}`}
-            aria-label="Structure studio"
-          >
-            <PanelRight className="size-3.5" />
-          </button>
+
+          <div className="flex border border-rule bg-card p-0.5 lg:hidden">
+            <button
+              onClick={() => onMobile("chat")}
+              className={`flex size-7 items-center justify-center transition ${
+                mobile === "chat" ? "bg-ink text-paper" : "text-ink-faint hover:text-ink"
+              }`}
+              aria-label="Chat"
+            >
+              <MessageSquare className="size-3.5" />
+            </button>
+            <button
+              onClick={() => onMobile("studio")}
+              className={`flex size-7 items-center justify-center transition ${
+                mobile === "studio" ? "bg-ink text-paper" : "text-ink-faint hover:text-ink"
+              }`}
+              aria-label="Structure studio"
+            >
+              <PanelRight className="size-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </header>
   );
 }
 
-function StatusPill({
+function StatusLamp({
   label,
   state,
   detail,
@@ -152,22 +163,19 @@ function StatusPill({
   state: "ok" | "down" | "checking";
   detail: string;
 }) {
-  const tone =
-    state === "ok" ? "text-emerald-400" : state === "down" ? "text-rose-400" : "text-amber-400";
+  const led = state === "ok" ? "led-ok" : state === "down" ? "led-down" : "led-warn";
   return (
     <div
-      className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5"
+      className="flex h-8 items-center gap-2 border border-rule bg-card px-2.5"
       title={`${label}: ${detail}`}
     >
-      {state === "ok" ? (
-        <Check className="size-3 text-emerald-400" />
-      ) : state === "down" ? (
-        <TriangleAlert className="size-3 text-rose-400" />
-      ) : (
-        <CircleDot className="size-3 animate-pulse text-amber-400" />
-      )}
-      <span className="text-[11px] text-slate-400">{label}</span>
-      <span className={`size-1.5 rounded-full ${tone.replace("text-", "bg-")}`} />
+      <span className={`led ${led}`} />
+      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-soft">
+        {label}
+      </span>
+      <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-ink-faint">
+        {detail}
+      </span>
     </div>
   );
 }

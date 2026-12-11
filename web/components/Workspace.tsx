@@ -211,6 +211,7 @@ export default function Workspace() {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
+        let finished = false;
 
         while (true) {
           const { done, value } = await reader.read();
@@ -279,8 +280,14 @@ export default function Workspace() {
               case "status":
                 break;
               case "done":
+                finished = true;
                 break;
             }
+          }
+
+          if (finished) {
+            await reader.cancel().catch(() => {});
+            break;
           }
         }
       } catch (error) {
@@ -367,7 +374,7 @@ export default function Workspace() {
   );
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col text-ink">
       <TopBar
         models={models}
         model={model}
@@ -381,11 +388,17 @@ export default function Workspace() {
 
       <div className="flex min-h-0 flex-1">
         <div
-          className={`min-h-0 w-full shrink-0 flex-col border-r border-white/8 bg-[#060a11]/50 lg:flex lg:w-[430px] xl:w-[470px] ${
+          className={`min-h-0 w-full shrink-0 flex-col border-r border-rule-strong bg-paper/70 lg:flex lg:w-[430px] xl:w-[470px] ${
             mobile === "chat" ? "flex" : "hidden"
           }`}
         >
-          <ChatPanel messages={messages} busy={busy} onSend={send} onStop={stop} />
+          <ChatPanel
+            messages={messages}
+            busy={busy}
+            model={model}
+            onSend={send}
+            onStop={stop}
+          />
         </div>
 
         <div
@@ -409,10 +422,16 @@ export default function Workspace() {
       </div>
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 flex max-w-sm animate-rise items-start gap-2 rounded-xl border border-rose-400/30 bg-rose-950/90 px-3 py-2.5 text-xs text-rose-100 shadow-xl backdrop-blur">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          <span className="flex-1 leading-relaxed">{toast}</span>
-          <button onClick={() => setToast(null)} className="rounded p-0.5 hover:bg-white/10">
+        <div className="fixed bottom-4 right-4 z-50 flex max-w-sm animate-rise items-start gap-2.5 border border-rule-strong border-l-2 border-l-oxblood bg-card px-3 py-2.5 shadow-[4px_4px_0_0_rgba(27,26,23,0.12)]">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-oxblood" />
+          <div className="min-w-0 flex-1">
+            <p className="lab-label text-oxblood">Notice</p>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{toast}</p>
+          </div>
+          <button
+            onClick={() => setToast(null)}
+            className="flex size-5 shrink-0 items-center justify-center text-ink-faint transition hover:text-ink"
+          >
             <X className="size-3.5" />
           </button>
         </div>

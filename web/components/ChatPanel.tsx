@@ -5,10 +5,11 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   ArrowUp,
+  ArrowUpRight,
   Atom,
-  Boxes,
   Check,
   ChevronDown,
+  ListChecks,
   Loader2,
   Square,
   TriangleAlert,
@@ -28,12 +29,10 @@ interface Props {
   model?: string;
   onSend: (text: string) => void;
   onStop: () => void;
-  onExample?: (text: string) => void;
 }
 
-export default function ChatPanel({ messages, busy, onSend, onStop }: Props) {
+export default function ChatPanel({ messages, busy, model, onSend, onStop }: Props) {
   const [input, setInput] = useState("");
-  const scrollRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -57,45 +56,69 @@ export default function ChatPanel({ messages, busy, onSend, onStop }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-            <div className="relative mb-5 flex size-16 items-center justify-center rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-400/15 to-violet-400/10">
-              <Atom className="size-8 text-cyan-300" />
-              <span className="absolute inset-0 animate-ping rounded-2xl border border-cyan-400/15" />
+          <div className="flex h-full flex-col items-center justify-center px-4 py-10 text-center">
+            <div className="seal size-14">
+              <Atom className="size-6" strokeWidth={1.4} />
             </div>
-            <h1 className="text-lg font-semibold tracking-tight text-slate-100">
-              Ask about a protein. See it in 3D.
+            <p className="lab-label mt-5">Specimen intake · query desk</p>
+            <h1 className="mt-2 max-w-[22rem] font-serif text-[23px] leading-[1.2] tracking-tight text-ink sm:text-[25px]">
+              Ask about a protein.
+              <br />
+              <em className="text-ink-soft">See it in three dimensions.</em>
             </h1>
-            <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-slate-500">
-              The agent searches UniProt, RCSB PDB, AlphaFold DB, NCBI Gene and InterPro, then loads
-              coordinates into the viewer and ray-traces images with PyMOL.
+            <p className="mt-3 max-w-[22rem] text-[12.5px] leading-relaxed text-ink-faint">
+              The workbench searches UniProt, RCSB PDB, AlphaFold DB, NCBI Gene and InterPro,
+              mounts coordinates in the instrument, and exposes plates with PyMOL.
             </p>
-            <div className="mt-6 grid w-full max-w-sm gap-1.5">
-              {EXAMPLES.map((example) => (
+
+            <div className="mt-7 w-full max-w-[22rem] border-t border-rule-strong sm:max-w-sm">
+              {EXAMPLES.map((example, index) => (
                 <button
                   key={example}
                   onClick={() => onSend(example)}
-                  className="group flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.025] px-3 py-2 text-left text-[12.5px] text-slate-400 transition hover:border-cyan-400/30 hover:bg-cyan-400/[0.06] hover:text-slate-200"
+                  className="group flex w-full items-start gap-3 border-b border-rule py-2.5 text-left transition hover:bg-card"
                 >
-                  <Boxes className="size-3.5 shrink-0 text-slate-600 transition group-hover:text-cyan-300" />
-                  <span className="line-clamp-1">{example}</span>
+                  <span className="mt-0.5 font-mono text-[9.5px] text-brass">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="flex-1 font-serif text-[12.5px] leading-snug text-ink-soft transition group-hover:text-ink">
+                    {example}
+                  </span>
+                  <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-rule-strong transition group-hover:text-ink-soft" />
                 </button>
               ))}
             </div>
+
+            <p className="lab-label mt-6">5 databases · 9 instruments · local inference</p>
           </div>
         ) : (
-          <div className="space-y-5 px-4 py-5">
-            {messages.map((message) => (
-              <Message key={message.id} message={message} busy={busy} />
-            ))}
-            <div ref={endRef} />
-          </div>
+          <>
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-rule bg-paper/95 px-4 py-2 backdrop-blur-sm">
+              <span className="lab-label">Query log · session 01</span>
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-faint">
+                {messages.length} entr{messages.length === 1 ? "y" : "ies"}
+              </span>
+            </div>
+            <div className="space-y-6 px-4 py-5">
+              {messages.map((message) => (
+                <Message key={message.id} message={message} busy={busy} />
+              ))}
+              <div ref={endRef} />
+            </div>
+          </>
         )}
       </div>
 
-      <div className="shrink-0 border-t border-white/8 bg-[#060a11]/80 p-3 backdrop-blur">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] transition focus-within:border-cyan-400/40 focus-within:bg-white/[0.045]">
+      <div className="shrink-0 border-t-2 border-ink bg-paper px-2 pb-2.5 pt-2 sm:px-3 sm:pb-3 sm:pt-2.5">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="lab-label shrink-0">Specimen query</span>
+          <span className="max-w-[55%] truncate font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
+            model · {model || "auto"}
+          </span>
+        </div>
+        <div className="border border-rule-strong bg-card transition focus-within:border-ink focus-within:shadow-[0_0_0_1px_rgba(27,26,23,0.15)]">
           <textarea
             ref={textareaRef}
             value={input}
@@ -108,30 +131,33 @@ export default function ChatPanel({ messages, busy, onSend, onStop }: Props) {
             }}
             rows={1}
             placeholder="Ask about a protein, gene, drug target…"
-            className="max-h-40 w-full resize-none bg-transparent px-3.5 pt-3 text-[13.5px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-600"
+            className="max-h-40 w-full resize-none bg-transparent px-3 pt-2.5 font-serif text-[14px] leading-relaxed text-ink outline-none placeholder:text-ink-faint/70"
           />
-          <div className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-1">
-            <span className="text-[10.5px] text-slate-600">
-              Enter to send · Shift+Enter for a new line
+          <div className="flex items-center justify-between gap-2 border-t border-rule px-2 py-1.5">
+            <span className="lab-label hidden whitespace-nowrap text-[8px] tracking-[0.1em] sm:inline">
+              Enter to send · Shift+Enter = new line
             </span>
             {busy ? (
               <button
                 onClick={onStop}
-                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:bg-white/10"
+                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-rule-strong bg-paper-2 px-2.5 py-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-soft transition hover:border-ink hover:text-ink"
               >
-                <Square className="size-3 fill-current" /> Stop
+                <Square className="size-2.5 fill-current" /> Halt
               </button>
             ) : (
               <button
                 onClick={submit}
                 disabled={!input.trim()}
-                className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 px-2.5 py-1.5 text-[11px] font-semibold text-[#04121a] transition disabled:opacity-30"
+                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-ink bg-ink px-2.5 py-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-paper transition hover:bg-ink-soft disabled:border-rule-strong disabled:bg-paper-2 disabled:text-ink-faint"
               >
-                <ArrowUp className="size-3.5" /> Send
+                Run query <ArrowUp className="size-3" />
               </button>
             )}
           </div>
         </div>
+        <p className="lab-label mt-1.5 text-[8px] leading-snug sm:text-[8.5px]">
+          Verify generated output against source records.
+        </p>
       </div>
     </div>
   );
@@ -141,98 +167,113 @@ function Message({ message, busy }: { message: ChatMessage; busy: boolean }) {
   const [openTrace, setOpenTrace] = useState(true);
   const isUser = message.role === "user";
   const pending = busy && message.role === "assistant" && !message.content && !message.error;
+  const time = new Date(message.createdAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   if (isUser) {
     return (
-      <div className="flex justify-end animate-rise">
-        <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-cyan-400/20 bg-cyan-400/10 px-3.5 py-2.5 text-[13.5px] leading-relaxed text-cyan-50">
-          {message.content}
+      <div className="animate-rise border-l-2 border-brass pl-3">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="lab-label-strong lab-label text-brass">Query</span>
+          <span className="font-mono text-[9px] tracking-[0.1em] text-ink-faint">{time}</span>
         </div>
+        <p className="font-serif text-[14px] leading-relaxed text-ink">{message.content}</p>
       </div>
     );
   }
 
+  const totalSeconds = (
+    (message.trace ?? []).reduce((sum, step) => sum + (step.durationMs ?? 0), 0) / 1000
+  ).toFixed(1);
+
   return (
-    <div className="flex gap-2.5 animate-rise">
-      <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-gradient-to-br from-cyan-400/20 to-violet-400/15">
-        <Atom className="size-4 text-cyan-300" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 flex items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-            BioStructure
+    <div className="animate-rise">
+      <div className="mb-2 flex items-center justify-between gap-2 border-b border-rule pb-1.5">
+        <span className="lab-label">Response</span>
+        {pending ? (
+          <span className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-lab-green">
+            <Loader2 className="size-2.5 animate-spin" /> working
           </span>
-          {pending && (
-            <span className="flex items-center gap-1 text-[10.5px] text-cyan-300/80">
-              <Loader2 className="size-2.5 animate-spin" /> working
+        ) : (
+          <span className="font-mono text-[9px] tracking-[0.1em] text-ink-faint">{time}</span>
+        )}
+      </div>
+
+      {message.trace && message.trace.length > 0 && (
+        <div className="mb-3 border border-rule bg-card">
+          <button
+            onClick={() => setOpenTrace((v) => !v)}
+            className="flex w-full items-center gap-2 border-b border-rule px-2.5 py-1.5 text-left transition hover:bg-paper-2/60"
+          >
+            <ListChecks className="size-3.5 text-brass" />
+            <span className="lab-label-strong lab-label">Procedure log</span>
+            <span className="ml-auto font-mono text-[9px] uppercase tracking-[0.08em] text-ink-faint">
+              {message.trace.length} step{message.trace.length === 1 ? "" : "s"} · {totalSeconds}s
             </span>
+            <ChevronDown
+              className={`size-3 text-ink-faint transition ${openTrace ? "" : "-rotate-90"}`}
+            />
+          </button>
+          {openTrace && (
+            <ul className="divide-y divide-rule/80">
+              {message.trace.map((step, index) => (
+                <li key={step.id} className="flex items-start gap-2 px-2.5 py-1.5">
+                  <span className="mt-0.5 w-4 shrink-0 font-mono text-[9px] text-ink-faint">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  {step.status === "running" ? (
+                    <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin text-lab-green" />
+                  ) : step.status === "ok" ? (
+                    <Check className="mt-0.5 size-3 shrink-0 text-lab-green" />
+                  ) : (
+                    <TriangleAlert className="mt-0.5 size-3 shrink-0 text-oxblood" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[11.5px] leading-snug text-ink-soft">{step.title}</span>
+                    {step.summary && (
+                      <span className="text-[10.5px] text-ink-faint"> — {step.summary}</span>
+                    )}
+                  </div>
+                  {typeof step.durationMs === "number" && (
+                    <span className="mt-0.5 shrink-0 font-mono text-[9px] text-ink-faint">
+                      {step.durationMs < 1000
+                        ? `${step.durationMs}ms`
+                        : `${(step.durationMs / 1000).toFixed(1)}s`}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
+      )}
 
-        {message.trace && message.trace.length > 0 && (
-          <div className="mb-2">
-            <button
-              onClick={() => setOpenTrace((v) => !v)}
-              className="flex items-center gap-1.5 text-[10.5px] text-slate-500 transition hover:text-slate-300"
-            >
-              <ChevronDown
-                className={`size-3 transition ${openTrace ? "" : "-rotate-90"}`}
-              />
-              {message.trace.length} tool call{message.trace.length > 1 ? "s" : ""}
-              <span className="text-slate-700">·</span>
-              <span className="font-mono">
-                {(message.trace.reduce((sum, s) => sum + (s.durationMs ?? 0), 0) / 1000).toFixed(1)}s
-              </span>
-            </button>
-            {openTrace && (
-              <ul className="mt-1.5 space-y-1 border-l border-white/8 pl-2.5">
-                {message.trace.map((step) => (
-                  <li key={step.id} className="flex items-start gap-1.5 text-[11px]">
-                    {step.status === "running" ? (
-                      <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin text-cyan-400" />
-                    ) : step.status === "ok" ? (
-                      <Check className="mt-0.5 size-3 shrink-0 text-emerald-400" />
-                    ) : (
-                      <TriangleAlert className="mt-0.5 size-3 shrink-0 text-rose-400" />
-                    )}
-                    <div className="min-w-0">
-                      <span className="text-slate-400">{step.title}</span>
-                      {step.summary && (
-                        <span className="text-slate-600"> — {step.summary}</span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+      {message.content && (
+        <div className="chat-md">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+        </div>
+      )}
 
-        {message.content && (
-          <div className="chat-md text-[13.5px] text-slate-300">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
-          </div>
-        )}
+      {pending && (
+        <div className="flex items-center gap-1 py-1">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="thinking-dot size-1.5 rounded-full bg-lab-green"
+              style={{ animationDelay: `${i * 0.18}s` }}
+            />
+          ))}
+        </div>
+      )}
 
-        {pending && (
-          <div className="flex items-center gap-1 py-1">
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                className="thinking-dot size-1.5 rounded-full bg-cyan-300"
-                style={{ animationDelay: `${i * 0.18}s` }}
-              />
-            ))}
-          </div>
-        )}
-
-        {message.error && (
-          <div className="mt-1 flex items-start gap-2 rounded-lg border border-rose-400/25 bg-rose-950/40 px-2.5 py-2 text-[11.5px] text-rose-200">
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-            <span className="leading-relaxed">{message.error}</span>
-          </div>
-        )}
-      </div>
+      {message.error && (
+        <div className="mt-1 flex items-start gap-2 border-l-2 border-oxblood bg-oxblood/5 px-2.5 py-2">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-oxblood" />
+          <span className="text-[11.5px] leading-relaxed text-oxblood">{message.error}</span>
+        </div>
+      )}
     </div>
   );
 }
