@@ -77,7 +77,7 @@ export async function checkLlm(): Promise<LlmHealth> {
     }
     try {
       const response = await fetch(`${LLM_BASE_URL}/models`, {
-        headers: { Authorization: `Bearer ${LLM_API_KEY}` },
+        headers: openai.requestHeaders(),
         cache: "no-store",
         signal: AbortSignal.timeout(8000),
       });

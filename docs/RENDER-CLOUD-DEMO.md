@@ -57,24 +57,55 @@ the dashboard.
 
 ## 1. Which LLM to use
 
-Use **Groq** for the first demo. It is fast and supports OpenAI-style tool calling.
-Gemini is a drop-in alternative.
+Use **OpenRouter** for the demo. It gives one OpenAI-compatible API for many
+open-weight and proprietary models, and its prepaid credits make a 1M-token demo
+budget very cheap.
 
-### Groq (recommended)
+### OpenRouter (recommended)
+
+| Render variable | Value |
+| --- | --- |
+| `LLM_PROVIDER` | `openai` |
+| `LLM_BASE_URL` | `https://openrouter.ai/api/v1` |
+| `LLM_API_KEY` | your OpenRouter key |
+| `LLM_MODEL` | `openai/gpt-oss-120b` |
+| `LLM_HTTP_REFERER` | `https://biostructure.onrender.com` |
+| `LLM_APP_TITLE` | `BioStructure Agent` |
+
+`LLM_PROVIDER=openai` means "use the OpenAI-compatible protocol"; it does not mean
+the OpenAI company. `LLM_HTTP_REFERER` and `LLM_APP_TITLE` are optional OpenRouter
+attribution headers; the app only sends them when the base URL is
+`openrouter.ai`.
+
+Suggested models:
+
+| Model | Input / 1M | Output / 1M | Notes |
+| --- | ---: | ---: | --- |
+| `openai/gpt-oss-120b` | $0.09 | $0.36 | Open-weight, reliable tool calling |
+| `openai/gpt-oss-20b` | $0.03 | $0.13 | Cheaper, less reliable on long agent loops |
+| `qwen/qwen4-35b-a3b` | $0.024 | $0.144 | 1M context, tool calling |
+| `deepseek/deepseek-v4-flash` | $0.09 | $0.18 | Cheap, tool calling |
+| `nvidia/nemotron-3.5-lightning:free` | free | free | Free but rate-limited |
+| `openrouter/free` | free | free | Router; model varies, rate-limited |
+
+At roughly 12K–18K tokens per agent question, **1M tokens is about 55–80 demo
+prompts**. With `openai/gpt-oss-120b`, 1M tokens costs well under $1. A $5–$10
+OpenRouter credit balance is enough for a long demo.
+
+Free OpenRouter models do not require credits, but they have low request limits
+and may be queued. Use a paid model for a smooth demo.
+
+### Groq (free alternative)
 
 | Render variable | Value |
 | --- | --- |
 | `LLM_PROVIDER` | `openai` |
 | `LLM_BASE_URL` | `https://api.groq.com/openai/v1` |
 | `LLM_API_KEY` | your Groq key |
-| `LLM_MODEL` | a tool-capable Groq model, e.g. `openai/gpt-oss-120b` |
+| `LLM_MODEL` | `openai/gpt-oss-120b` |
 
-`LLM_PROVIDER=openai` means "use the OpenAI-compatible protocol"; it does not mean
-the OpenAI company. `openai/gpt-oss-120b` is the current Groq production model with
-tool calling. `llama-3.3-70b-versatile` is now an enterprise model on Groq and can
-return `404 model does not exist or you do not have access` on self-serve keys.
-If the model name changes, pick any tool-capable model from the Groq console and
-change only `LLM_MODEL`.
+Groq is fast and free, but its free plan allows only **8,000 tokens per minute**.
+The agent retries automatically, so answers can take 1–2 minutes.
 
 ### Gemini (alternative)
 
@@ -83,10 +114,10 @@ change only `LLM_MODEL`.
 | `LLM_PROVIDER` | `openai` |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` |
 | `LLM_API_KEY` | your Gemini API key |
-| `LLM_MODEL` | `gemini-2.5-flash` |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` |
 
-If Gemini's `/models` compatibility endpoint is unavailable, stay on Groq for the
-demo.
+If that Gemini model is unavailable to your project, open AI Studio → Models and
+copy the exact code of a current Flash model.
 
 **Never paste an API key into chat or commit it.** Put it directly into Render's
 environment-variable screen.
@@ -129,9 +160,11 @@ Add or update:
 
 ```text
 LLM_PROVIDER=openai
-LLM_BASE_URL=https://api.groq.com/openai/v1
-LLM_API_KEY=<your Groq key>
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_API_KEY=<your OpenRouter key>
 LLM_MODEL=openai/gpt-oss-120b
+LLM_HTTP_REFERER=https://biostructure.onrender.com
+LLM_APP_TITLE=BioStructure Agent
 PYMOL_URL=https://<your-pymol-service>.onrender.com
 PYMOL_TOKEN=<the same random string as the PyMOL service>
 DEMO_MODE=true

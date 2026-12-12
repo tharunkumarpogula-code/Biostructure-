@@ -40,6 +40,12 @@ export const LLM_BASE_URL = trimUrl(process.env.LLM_BASE_URL ?? "");
 export const LLM_API_KEY = (process.env.LLM_API_KEY ?? "").trim();
 export const LLM_MODEL = (process.env.LLM_MODEL ?? "").trim();
 
+/** Optional OpenRouter attribution headers (also useful for other gateways). */
+export const LLM_HTTP_REFERER = (
+  process.env.LLM_HTTP_REFERER ?? "https://biostructure.onrender.com"
+).trim();
+export const LLM_APP_TITLE = (process.env.LLM_APP_TITLE ?? "BioStructure Agent").trim();
+
 export const DEFAULT_MODEL = LLM_PROVIDER === "openai" ? LLM_MODEL : OLLAMA_MODEL;
 export const LLM_LABEL = LLM_PROVIDER === "openai" ? "LLM" : "Ollama";
 

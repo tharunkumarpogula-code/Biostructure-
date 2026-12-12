@@ -1,4 +1,10 @@
-import { LLM_API_KEY, LLM_BASE_URL, LLM_MODEL } from "./config";
+import {
+  LLM_API_KEY,
+  LLM_APP_TITLE,
+  LLM_BASE_URL,
+  LLM_HTTP_REFERER,
+  LLM_MODEL,
+} from "./config";
 import type { LlmChunk, LlmMessage } from "./llm-types";
 import type { ModelInfo } from "./types";
 
@@ -29,11 +35,17 @@ function requireConfig() {
   if (!LLM_MODEL) throw new Error("LLM_MODEL is not set on the server");
 }
 
-function authHeaders(): Record<string, string> {
-  return {
+export function requestHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${LLM_API_KEY}`,
   };
+  // OpenRouter uses these for app attribution and routing analytics.
+  if (LLM_BASE_URL.includes("openrouter.ai")) {
+    headers["HTTP-Referer"] = LLM_HTTP_REFERER;
+    headers["X-Title"] = LLM_APP_TITLE;
+  }
+  return headers;
 }
 
 function errorMessage(status: number, body: string) {
@@ -79,7 +91,7 @@ async function fetchChatCompletion(body: string, signal?: AbortSignal): Promise<
   for (let attempt = 0; ; attempt += 1) {
     const response = await fetch(`${LLM_BASE_URL}/chat/completions`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: requestHeaders(),
       body,
       signal,
     });
@@ -157,10 +169,11 @@ export async function* streamChat(options: {
   signal?: AbortSignal;
 }): AsyncGenerator<LlmChunk> {
   requireConfig();
+  const model = options.model || LLM_MODEL;
 
   const response = await fetchChatCompletion(
     JSON.stringify({
-      model: options.model || LLM_MODEL,
+      model,
       messages: toOpenAiMessages(options.messages),
       tools: options.tools?.length ? options.tools : undefined,
       tool_choice: options.tools?.length ? "auto" : undefined,
@@ -168,6 +181,9 @@ export async function* streamChat(options: {
       temperature: 0.15,
       top_p: 0.9,
       max_tokens: 1024,
+      // GPT-OSS models can spend a lot of tokens on hidden reasoning.
+      // Low effort keeps the free/cheap tiers usable for tool calling.
+      ...(/gpt-oss/i.test(model) ? { reasoning_effort: "low" } : {}),
     }),
     options.signal,
   );

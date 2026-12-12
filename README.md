@@ -118,11 +118,13 @@ environment variables and free-tier notes are in
 | `OLLAMA_THINK` | `false` | Set `true` to let reasoning models think before acting (slower) |
 | `PYMOL_URL` | `http://127.0.0.1:8765` | Render service endpoint |
 | `PYMOL_TOKEN` | empty | Optional shared secret for the PyMOL service |
-| `LLM_PROVIDER` | inferred | `ollama` for local mode, `openai` for Groq/Gemini-compatible APIs |
-| `LLM_BASE_URL` | empty | OpenAI-compatible endpoint, e.g. `https://api.groq.com/openai/v1` |
+| `LLM_PROVIDER` | inferred | `ollama` for local mode, `openai` for Groq/OpenRouter/Gemini-compatible APIs |
+| `LLM_BASE_URL` | empty | OpenAI-compatible endpoint, e.g. `https://openrouter.ai/api/v1` |
 | `LLM_API_KEY` | empty | Cloud LLM key (server-side only) |
 | `LLM_MODEL` | empty | Tool-capable cloud model, e.g. `openai/gpt-oss-120b` |
-| `DEMO_MODE` | `false` | `true` on Render free tier: one 900×675 render per request |
+| `LLM_HTTP_REFERER` | `https://biostructure.onrender.com` | Optional OpenRouter attribution header |
+| `LLM_APP_TITLE` | `BioStructure Agent` | Optional OpenRouter app title header |
+| `DEMO_MODE` | `false` | `true` on Render free tier: one 640×480 render per request |
 
 Models that don't advertise tool calling still work for chat but can't drive the tools — the model
 picker flags them.
