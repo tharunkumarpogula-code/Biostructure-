@@ -27,7 +27,7 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: PYMOL_URL
         value: https://biostructure-pymol.onrender.com
       - key: DEMO_MODE

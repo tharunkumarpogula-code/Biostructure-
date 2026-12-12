@@ -40,7 +40,7 @@ by hand or copy the token between services.
 
 ```json
 {
-  "llm": { "ok": true, "provider": "openai", "model": "llama-3.3-70b-versatile" },
+  "llm": { "ok": true, "provider": "openai", "model": "openai/gpt-oss-120b" },
   "pymol": { "ok": true, "detail": "3.2.0a" },
   "ready": true
 }
@@ -67,12 +67,14 @@ Gemini is a drop-in alternative.
 | `LLM_PROVIDER` | `openai` |
 | `LLM_BASE_URL` | `https://api.groq.com/openai/v1` |
 | `LLM_API_KEY` | your Groq key |
-| `LLM_MODEL` | a tool-capable Groq model, e.g. `llama-3.3-70b-versatile` |
+| `LLM_MODEL` | a tool-capable Groq model, e.g. `openai/gpt-oss-120b` |
 
 `LLM_PROVIDER=openai` means "use the OpenAI-compatible protocol"; it does not mean
-the OpenAI company. If the model name has been retired, `openai/gpt-oss-120b` is
-another tool-capable Groq model; otherwise pick any tool-capable model from the Groq
-console and change only `LLM_MODEL`.
+the OpenAI company. `openai/gpt-oss-120b` is the current Groq production model with
+tool calling. `llama-3.3-70b-versatile` is now an enterprise model on Groq and can
+return `404 model does not exist or you do not have access` on self-serve keys.
+If the model name changes, pick any tool-capable model from the Groq console and
+change only `LLM_MODEL`.
 
 ### Gemini (alternative)
 
@@ -129,7 +131,7 @@ Add or update:
 LLM_PROVIDER=openai
 LLM_BASE_URL=https://api.groq.com/openai/v1
 LLM_API_KEY=<your Groq key>
-LLM_MODEL=llama-3.3-70b-versatile
+LLM_MODEL=openai/gpt-oss-120b
 PYMOL_URL=https://<your-pymol-service>.onrender.com
 PYMOL_TOKEN=<the same random string as the PyMOL service>
 DEMO_MODE=true
@@ -154,7 +156,7 @@ Then:
 
 ```json
 {
-  "llm": { "ok": true, "provider": "openai", "model": "llama-3.3-70b-versatile", "detail": "llama-3.3-70b-versatile" },
+  "llm": { "ok": true, "provider": "openai", "model": "openai/gpt-oss-120b", "detail": "openai/gpt-oss-120b" },
   "pymol": { "ok": true, "detail": "3.2.0a" },
   "ready": true
 }

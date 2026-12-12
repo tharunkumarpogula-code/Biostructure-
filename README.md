@@ -121,7 +121,7 @@ environment variables and free-tier notes are in
 | `LLM_PROVIDER` | inferred | `ollama` for local mode, `openai` for Groq/Gemini-compatible APIs |
 | `LLM_BASE_URL` | empty | OpenAI-compatible endpoint, e.g. `https://api.groq.com/openai/v1` |
 | `LLM_API_KEY` | empty | Cloud LLM key (server-side only) |
-| `LLM_MODEL` | empty | Tool-capable cloud model, e.g. `llama-3.3-70b-versatile` |
+| `LLM_MODEL` | empty | Tool-capable cloud model, e.g. `openai/gpt-oss-120b` |
 | `DEMO_MODE` | `false` | `true` on Render free tier: one 900×675 render per request |
 
 Models that don't advertise tool calling still work for chat but can't drive the tools — the model
