@@ -75,18 +75,39 @@ export async function checkLlm(): Promise<LlmHealth> {
         detail: "LLM_MODEL is not set",
       };
     }
+    if (LLM_BASE_URL.includes("openrouter.ai") && !LLM_API_KEY.startsWith("sk-or-")) {
+      return {
+        ok: false,
+        provider: "openai",
+        model: LLM_MODEL,
+        detail: "LLM_API_KEY is not an OpenRouter key (expected sk-or-...)",
+      };
+    }
     try {
-      const response = await fetch(`${LLM_BASE_URL}/models`, {
+      // OpenRouter's public /models list does not validate the key, so use the
+      // authenticated /auth/key endpoint for the health lamp.
+      const healthUrl = LLM_BASE_URL.includes("openrouter.ai")
+        ? `${LLM_BASE_URL}/auth/key`
+        : `${LLM_BASE_URL}/models`;
+      const response = await fetch(healthUrl, {
         headers: openai.requestHeaders(),
         cache: "no-store",
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        let detail = `HTTP ${response.status}`;
+        try {
+          const parsed = JSON.parse(body) as { error?: { message?: string } };
+          if (parsed.error?.message) detail = `${response.status}: ${parsed.error.message}`;
+        } catch {
+          /* keep the status code */
+        }
         return {
           ok: false,
           provider: "openai",
           model: LLM_MODEL,
-          detail: `HTTP ${response.status}`,
+          detail,
         };
       }
       return { ok: true, provider: "openai", model: LLM_MODEL, detail: LLM_MODEL };

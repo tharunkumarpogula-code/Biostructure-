@@ -33,6 +33,11 @@ function requireConfig() {
   if (!LLM_BASE_URL) throw new Error("LLM_BASE_URL is not set on the server");
   if (!LLM_API_KEY) throw new Error("LLM_API_KEY is not set on the server");
   if (!LLM_MODEL) throw new Error("LLM_MODEL is not set on the server");
+  if (LLM_BASE_URL.includes("openrouter.ai") && !LLM_API_KEY.startsWith("sk-or-")) {
+    throw new Error(
+      "LLM_API_KEY is not an OpenRouter key. OpenRouter keys start with sk-or-; Groq keys start with gsk_ and Gemini keys start with AIza.",
+    );
+  }
 }
 
 export function requestHeaders(): Record<string, string> {
