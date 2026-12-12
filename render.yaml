@@ -1,0 +1,51 @@
+envVarGroups:
+  # One generated token, shared by both services.
+  - name: biostructure-shared
+    envVars:
+      - key: PYMOL_TOKEN
+        generateValue: true
+
+services:
+  # Next.js app (the public site).
+  - type: web
+    name: biostructure
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    rootDir: web
+    buildCommand: npm install && npm run build
+    startCommand: npm run start -- -p $PORT
+    envVars:
+      - fromGroup: biostructure-shared
+      - key: NODE_VERSION
+        value: "22"
+      - key: LLM_PROVIDER
+        value: openai
+      - key: LLM_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: llama-3.3-70b-versatile
+      - key: PYMOL_URL
+        value: https://biostructure-pymol.onrender.com
+      - key: DEMO_MODE
+        value: "true"
+      - key: PYMOL_TIMEOUT_MS
+        value: "240000"
+
+  # Headless PyMOL renderer (Docker).
+  - type: web
+    name: biostructure-pymol
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    rootDir: services/pymol
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: biostructure-shared
+      - key: ALLOWED_ORIGINS
+        value: https://biostructure.onrender.com

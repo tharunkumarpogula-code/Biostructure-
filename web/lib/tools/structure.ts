@@ -145,8 +145,8 @@ export const renderStructure: ToolDefinition = {
       highlight_residues: asList(args.highlight_residues),
       highlight_ligands: Boolean(args.highlight_ligands),
       compare_with: compareRaw ? normalizeSource(compareRaw) : null,
-      width: DEMO_MODE ? 900 : views === "quad" ? 1000 : 1200,
-      height: DEMO_MODE ? 675 : views === "quad" ? 750 : 900,
+      width: DEMO_MODE ? 640 : views === "quad" ? 1000 : 1200,
+      height: DEMO_MODE ? 480 : views === "quad" ? 750 : 900,
       ray: true,
     };
 

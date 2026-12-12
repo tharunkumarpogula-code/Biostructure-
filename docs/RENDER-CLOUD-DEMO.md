@@ -19,6 +19,42 @@ Render Web Service 2 — Docker + FastAPI + PyMOL
 The user's PC is **not** part of this path. Local Ollama mode still works; the cloud
 mode is additive and selected with environment variables.
 
+## Fastest path: use the Blueprint
+
+The repository includes `render.yaml` at its root. It defines both services and one
+shared, auto-generated `PYMOL_TOKEN`, so you do not have to create the Docker service
+by hand or copy the token between services.
+
+1. If a half-created service named `biostructure-pymol` already exists, delete it
+   first. In particular, a service created with **Python 3** cannot be changed to
+   Docker later.
+2. Render Dashboard → **New** → **Blueprint**.
+3. Connect the `Biostructure-` repository. Render reads `render.yaml`.
+4. When Render prompts for `LLM_API_KEY`, paste your Groq key. Leave the generated
+   `PYMOL_TOKEN` alone.
+5. Click **Apply** / **Create**.
+6. Wait for both services to deploy. The first PyMOL Docker build takes several
+   minutes because it downloads PyMOL, Mesa, and Xvfb.
+7. Open `https://biostructure.onrender.com/api/health`. Expect both `"ok": true`
+   values and `"ready": true`:
+
+```json
+{
+  "llm": { "ok": true, "provider": "openai", "model": "llama-3.3-70b-versatile" },
+  "pymol": { "ok": true, "detail": "3.2.0a" },
+  "ready": true
+}
+```
+
+The Blueprint assumes the Next.js service is named exactly `biostructure` and the
+PyMOL service is named exactly `biostructure-pymol`. If your existing Next.js
+service has a different name, change the `name:` value in `render.yaml` before
+applying the Blueprint, or delete the old service and let the Blueprint create
+`biostructure`.
+
+The manual steps below remain available if you prefer to configure each service in
+the dashboard.
+
 ## 1. Which LLM to use
 
 Use **Groq** for the first demo. It is fast and supports OpenAI-style tool calling.
@@ -147,8 +183,8 @@ Subsequent requests are faster.
 ## 5. Free-tier limits and what to expect
 
 - Render free web services have **512 MB RAM**, low CPU, and spin down when idle.
-- `DEMO_MODE=true` reduces renders to **900 × 675**, one front view. This keeps
-  PyMOL inside the memory budget.
+- `DEMO_MODE=true` reduces renders to **640 × 480**, one front view. This keeps
+  PyMOL inside the 512 MB memory budget.
 - Large multi-chain complexes or surface renders can still be slow. If PyMOL is
   repeatedly OOM-killed, move the same Docker image to Google Cloud Run's free
   tier (more memory and CPU within the monthly quota) or use a paid Render instance.

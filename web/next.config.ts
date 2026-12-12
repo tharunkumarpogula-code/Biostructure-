@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
-const PYMOL_URL = (process.env.PYMOL_URL ?? "http://127.0.0.1:8765").replace(/\/$/, "");
+const normalizeUrl = (value: string) => {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed) return "http://127.0.0.1:8765";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+};
+
+const PYMOL_URL = normalizeUrl(process.env.PYMOL_URL ?? "");
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

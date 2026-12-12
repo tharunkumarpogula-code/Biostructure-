@@ -10,6 +10,17 @@ export type LlmProvider = "ollama" | "openai";
 
 const trimUrl = (value: string) => value.trim().replace(/\/+$/, "");
 
+/**
+ * Render Blueprints can inject a bare hostname (for example via
+ * RENDER_EXTERNAL_HOSTNAME). Normalize it so fetch() and the /renders rewrite
+ * always receive an absolute URL.
+ */
+const normalizeServiceUrl = (value: string, fallback: string) => {
+  const trimmed = trimUrl(value);
+  if (!trimmed) return fallback;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+};
+
 function resolveProvider(): LlmProvider {
   const raw = (process.env.LLM_PROVIDER ?? "").trim().toLowerCase();
   if (raw === "ollama") return "ollama";
@@ -32,7 +43,10 @@ export const LLM_MODEL = (process.env.LLM_MODEL ?? "").trim();
 export const DEFAULT_MODEL = LLM_PROVIDER === "openai" ? LLM_MODEL : OLLAMA_MODEL;
 export const LLM_LABEL = LLM_PROVIDER === "openai" ? "LLM" : "Ollama";
 
-export const PYMOL_URL = trimUrl(process.env.PYMOL_URL ?? "http://127.0.0.1:8765");
+export const PYMOL_URL = normalizeServiceUrl(
+  process.env.PYMOL_URL ?? "",
+  "http://127.0.0.1:8765",
+);
 export const PYMOL_TOKEN = (process.env.PYMOL_TOKEN ?? "").trim();
 
 /** Keep the free Render demo inside its memory budget. */
