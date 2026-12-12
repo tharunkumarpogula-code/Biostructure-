@@ -147,7 +147,7 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
         for (const artifact of result.artifacts ?? []) {
           emit({ type: "artifact", artifact });
         }
-        messages.push({ role: "tool", content: JSON.stringify(result.content).slice(0, 12000) });
+        messages.push({ role: "tool", content: JSON.stringify(result.content).slice(0, 6000) });
       } catch (error) {
         const durationMs = Date.now() - started;
         const message = error instanceof Error ? error.message : String(error);

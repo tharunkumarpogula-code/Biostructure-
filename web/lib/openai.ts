@@ -48,6 +48,61 @@ function errorMessage(status: number, body: string) {
   return `LLM returned ${status}${detail ? ` — ${detail}` : ""}`;
 }
 
+const MAX_RATE_LIMIT_RETRIES = 3;
+const MAX_RETRY_DELAY_MS = 30000;
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Free cloud tiers (notably Groq's 8K TPM) can reject an agent round with 429.
+ * Wait for the provider's retry-after window and try again instead of losing
+ * the whole turn. The chat route keeps the SSE connection alive with
+ * heartbeats while this waits.
+ */
+async function fetchChatCompletion(body: string, signal?: AbortSignal): Promise<Response> {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(`${LLM_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: authHeaders(),
+      body,
+      signal,
+    });
+
+    if (response.status !== 429) return response;
+
+    const detail = await response.text().catch(() => "");
+    if (attempt >= MAX_RATE_LIMIT_RETRIES) {
+      throw new Error(
+        `${errorMessage(429, detail)} — rate limit reached. Wait about a minute and try again, or use a provider with a larger free-tier token budget.`,
+      );
+    }
+
+    const retryAfter = Number(response.headers.get("retry-after"));
+    const delayMs =
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, MAX_RETRY_DELAY_MS)
+        : Math.min(5000 * 2 ** attempt, MAX_RETRY_DELAY_MS);
+
+    await sleep(delayMs, signal);
+  }
+}
+
 /**
  * OpenAI-style assistant messages need a tool_call_id on every tool result.
  * The agent stores tool calls without ids (Ollama does not require them), so
@@ -103,10 +158,8 @@ export async function* streamChat(options: {
 }): AsyncGenerator<LlmChunk> {
   requireConfig();
 
-  const response = await fetch(`${LLM_BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({
+  const response = await fetchChatCompletion(
+    JSON.stringify({
       model: options.model || LLM_MODEL,
       messages: toOpenAiMessages(options.messages),
       tools: options.tools?.length ? options.tools : undefined,
@@ -114,9 +167,10 @@ export async function* streamChat(options: {
       stream: true,
       temperature: 0.15,
       top_p: 0.9,
+      max_tokens: 1024,
     }),
-    signal: options.signal,
-  });
+    options.signal,
+  );
 
   if (!response.ok || !response.body) {
     const detail = await response.text().catch(() => "");
