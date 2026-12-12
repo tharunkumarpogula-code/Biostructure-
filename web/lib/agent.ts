@@ -1,9 +1,9 @@
-import { DEFAULT_MODEL, normalizeToolCalls, streamChat } from "./ollama";
-import type { OllamaMessage } from "./ollama";
+import { DEFAULT_MODEL, normalizeToolCalls, streamChat } from "./llm";
+import type { LlmMessage } from "./llm";
 import { TOOL_MAP, TOOL_SCHEMAS, toolTitle } from "./tools";
 import type { AgentEvent } from "./types";
 
-export const SYSTEM_PROMPT = `You are BioStructure Agent, a structural-biology research assistant running entirely on the user's machine.
+export const SYSTEM_PROMPT = `You are BioStructure Agent, a structural-biology research assistant.
 
 You answer questions about proteins, genes, drugs and their 3D structures by querying live biological databases and by rendering structures with PyMOL. Your answers appear next to an interactive 3D viewer and a gallery of ray-traced images.
 
@@ -44,9 +44,9 @@ interface RunOptions {
 const MAX_ROUNDS = 7;
 
 export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }: RunOptions) {
-  const messages: OllamaMessage[] = [
+  const messages: LlmMessage[] = [
     { role: "system", content: SYSTEM_PROMPT },
-    ...history.map((m) => ({ role: m.role, content: m.content }) as OllamaMessage),
+    ...history.map((m) => ({ role: m.role, content: m.content }) as LlmMessage),
   ];
   const attempted = new Map<string, string>();
 
@@ -54,7 +54,6 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
     if (signal?.aborted) return;
 
     let content = "";
-    let thinking = "";
     let toolCalls: { name: string; arguments: Record<string, unknown> }[] = [];
 
     const stream = streamChat({ model, messages, tools: TOOL_SCHEMAS, signal });
@@ -66,7 +65,6 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
       }
       const thoughts = chunk.message?.thinking ?? "";
       if (thoughts) {
-        thinking += thoughts;
         emit({ type: "thinking", delta: thoughts });
       }
       const calls = normalizeToolCalls(chunk.message?.tool_calls);

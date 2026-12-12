@@ -26,7 +26,7 @@ const sourceSerif = Source_Serif_4({
 export const metadata: Metadata = {
   title: "BioStructure · Structural Biology Laboratory",
   description:
-    "A local structural-biology workbench. Ask about a protein, gene or drug, query live databases, mount the structure in 3D and expose plates with PyMOL — all on your machine.",
+    "A structural-biology workbench. Ask about a protein, gene or drug, query live databases, mount the structure in 3D and expose plates with PyMOL.",
 };
 
 export const viewport: Viewport = {

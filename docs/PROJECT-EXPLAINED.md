@@ -8,6 +8,10 @@ the code.
 It describes the workspace copy at `A:\PROJECT-V\bioagent` (the redesigned UI is
 uncommitted there). The live copy at `C:\Users\pogul\bioagent` is a different checkout.
 
+> **Cloud update:** the app can now run without the user's PC. See
+> [`RENDER-CLOUD-DEMO.md`](RENDER-CLOUD-DEMO.md) for the Render + Groq/Gemini + Docker
+> PyMOL layout. The local architecture described here remains the development mode.
+
 ---
 
 ## Table of contents

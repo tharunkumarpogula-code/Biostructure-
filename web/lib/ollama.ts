@@ -1,29 +1,12 @@
+import { DEFAULT_MODEL, OLLAMA_URL } from "./config";
+import type { LlmChunk, LlmMessage, LlmToolCall } from "./llm-types";
 import type { ModelInfo } from "./types";
 
-export const OLLAMA_URL = (process.env.OLLAMA_URL ?? "http://127.0.0.1:11434").replace(/\/$/, "");
-export const DEFAULT_MODEL = process.env.OLLAMA_MODEL ?? "qwen3.5:4b";
-export const PYMOL_URL = (process.env.PYMOL_URL ?? "http://127.0.0.1:8765").replace(/\/$/, "");
+export { OLLAMA_URL };
 
-export interface OllamaToolCall {
-  function: { name: string; arguments: Record<string, unknown> | string };
-}
-
-export interface OllamaMessage {
-  role: "system" | "user" | "assistant" | "tool";
-  content: string;
-  tool_calls?: OllamaToolCall[];
-}
-
-export interface OllamaChunk {
-  message?: {
-    role?: string;
-    content?: string;
-    thinking?: string;
-    tool_calls?: OllamaToolCall[];
-  };
-  done?: boolean;
-  error?: string;
-}
+export type OllamaToolCall = LlmToolCall;
+export type OllamaMessage = LlmMessage;
+export type OllamaChunk = LlmChunk;
 
 export function normalizeToolCalls(
   raw: OllamaToolCall[] | undefined,

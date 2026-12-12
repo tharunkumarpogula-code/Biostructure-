@@ -1,0 +1,48 @@
+/**
+ * Server-side runtime configuration.
+ *
+ * Local development stays on Ollama by default. A cloud deployment sets
+ * LLM_PROVIDER=openai and points LLM_BASE_URL at any OpenAI-compatible
+ * endpoint (Groq, Gemini, OpenRouter, Ollama Cloud, ...).
+ */
+
+export type LlmProvider = "ollama" | "openai";
+
+const trimUrl = (value: string) => value.trim().replace(/\/+$/, "");
+
+function resolveProvider(): LlmProvider {
+  const raw = (process.env.LLM_PROVIDER ?? "").trim().toLowerCase();
+  if (raw === "ollama") return "ollama";
+  if (["openai", "groq", "gemini", "google"].includes(raw)) return "openai";
+  // Convenience for cloud deployments that only set the endpoint or key.
+  // Detecting either one also lets health report the missing companion value.
+  if (process.env.LLM_BASE_URL || process.env.LLM_API_KEY) return "openai";
+  return "ollama";
+}
+
+export const LLM_PROVIDER: LlmProvider = resolveProvider();
+
+export const OLLAMA_URL = trimUrl(process.env.OLLAMA_URL ?? "http://127.0.0.1:11434");
+export const OLLAMA_MODEL = (process.env.OLLAMA_MODEL ?? "qwen3.5:4b").trim();
+
+export const LLM_BASE_URL = trimUrl(process.env.LLM_BASE_URL ?? "");
+export const LLM_API_KEY = (process.env.LLM_API_KEY ?? "").trim();
+export const LLM_MODEL = (process.env.LLM_MODEL ?? "").trim();
+
+export const DEFAULT_MODEL = LLM_PROVIDER === "openai" ? LLM_MODEL : OLLAMA_MODEL;
+export const LLM_LABEL = LLM_PROVIDER === "openai" ? "LLM" : "Ollama";
+
+export const PYMOL_URL = trimUrl(process.env.PYMOL_URL ?? "http://127.0.0.1:8765");
+export const PYMOL_TOKEN = (process.env.PYMOL_TOKEN ?? "").trim();
+
+/** Keep the free Render demo inside its memory budget. */
+export const DEMO_MODE =
+  process.env.DEMO_MODE === "true" ||
+  process.env.PYMOL_DEMO_MODE === "true" ||
+  process.env.PYMOL_DEMO_MODE === "1";
+
+const configuredPymolTimeout = Number(process.env.PYMOL_TIMEOUT_MS ?? 240000);
+export const PYMOL_TIMEOUT_MS =
+  Number.isFinite(configuredPymolTimeout) && configuredPymolTimeout > 0
+    ? configuredPymolTimeout
+    : 240000;

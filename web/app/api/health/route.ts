@@ -1,25 +1,30 @@
-import { OLLAMA_URL, PYMOL_URL } from "@/lib/ollama";
+import { checkLlm, PYMOL_URL } from "@/lib/llm";
 
-
-async function check(url: string): Promise<{ ok: boolean; detail?: string }> {
+async function checkPymol(): Promise<{ ok: boolean; detail?: string }> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(2500), cache: "no-store" });
-    if (!res.ok) return { ok: false, detail: `${res.status}` };
-    const body = (await res.json()) as Record<string, unknown>;
-    return { ok: true, detail: String(body.pymol_version ?? body.version ?? "") || undefined };
+    const response = await fetch(`${PYMOL_URL}/health`, {
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+    if (!response.ok) return { ok: false, detail: `${response.status}` };
+    const body = (await response.json()) as Record<string, unknown>;
+    return {
+      ok: true,
+      detail: String(body.pymol_version ?? body.version ?? "") || "ready",
+    };
   } catch (error) {
-    return { ok: false, detail: error instanceof Error ? error.message : "unreachable" };
+    return {
+      ok: false,
+      detail: error instanceof Error ? error.message : "unreachable",
+    };
   }
 }
 
 export async function GET() {
-  const [ollama, pymol] = await Promise.all([
-    check(`${OLLAMA_URL}/api/tags`),
-    check(`${PYMOL_URL}/health`),
-  ]);
+  const [llm, pymol] = await Promise.all([checkLlm(), checkPymol()]);
   return Response.json({
-    ollama,
+    llm,
     pymol,
-    ready: ollama.ok && pymol.ok,
+    ready: llm.ok && pymol.ok,
   });
 }

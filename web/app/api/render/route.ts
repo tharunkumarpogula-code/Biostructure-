@@ -1,4 +1,4 @@
-import { PYMOL_URL } from "@/lib/ollama";
+import { DEMO_MODE, PYMOL_TIMEOUT_MS, PYMOL_TOKEN, PYMOL_URL } from "@/lib/config";
 
 export const maxDuration = 300;
 
@@ -12,7 +12,10 @@ export async function POST(request: Request) {
   try {
     const upstream = await fetch(`${PYMOL_URL}/render`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(PYMOL_TOKEN ? { "X-PyMOL-Token": PYMOL_TOKEN } : {}),
+      },
       body: JSON.stringify({
         style: "cartoon",
         color: "spectrum",
@@ -22,8 +25,9 @@ export async function POST(request: Request) {
         height: 900,
         ray: true,
         ...body,
+        ...(DEMO_MODE ? { views: "front", width: 900, height: 675 } : {}),
       }),
-      signal: AbortSignal.timeout(240000),
+      signal: AbortSignal.timeout(PYMOL_TIMEOUT_MS),
     });
 
     const payload = await upstream.json().catch(() => ({ error: "Malformed render response" }));

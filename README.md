@@ -4,7 +4,9 @@ A locally-hosted AI agent for structural biology. Ask a question about a protein
 target in plain language — the agent queries live biological databases, decides what structure to
 show, and renders it **with PyMOL** next to an interactive 3D viewer.
 
-Everything runs on your machine: a local LLM (Ollama), local database calls, local PyMOL rendering.
+It runs locally by default: a local LLM (Ollama), local database calls, local PyMOL rendering.
+It can also run entirely in the cloud with a hosted OpenAI-compatible LLM (Groq or Gemini) and a
+Dockerized PyMOL service on Render — see [docs/RENDER-CLOUD-DEMO.md](docs/RENDER-CLOUD-DEMO.md).
 
 ![Structure studio](docs/structure-view.png)
 
@@ -30,7 +32,7 @@ erlotinib highlighted, and the interactive viewer behind the "3D" tab.*
                 ▼                                              ▼
 ┌──────────────────────────────────────┐        ┌───────────────────────────────┐
 │  Agent runtime (Node, route handler) │        │  PyMOL render service         │
-│  · Ollama chat + tool-call loop      │───────▶│  FastAPI + pymol-open-source  │
+│  · Ollama/cloud chat + tool loop     │───────▶│  FastAPI + pymol-open-source  │
 │  · 9 tools, dedupe + retry guards    │  HTTP  │  · downloads & caches PDBs    │
 │  · streams text / tool / artifact    │        │  · ray-traces PNG views       │
 └───────┬──────────────────────────────┘        └───────────────────────────────┘
@@ -93,6 +95,18 @@ npm run dev        # http://localhost:3000
 Check both services are alive: `curl http://localhost:8765/health` and the pills in the app's top
 bar should both be green.
 
+## Cloud demo (Render)
+
+The demo runs as two Render web services:
+
+1. the existing Next.js app, with `LLM_PROVIDER=openai` and Groq/Gemini credentials;
+2. a Docker service built from `services/pymol`, with `PYMOL_TOKEN` and a free plan.
+
+Set `PYMOL_URL` to the PyMOL service URL and redeploy the Next.js service with a cleared build
+cache (the `/renders/*` rewrite is built from that variable). Full click-by-click instructions,
+environment variables and free-tier notes are in
+[docs/RENDER-CLOUD-DEMO.md](docs/RENDER-CLOUD-DEMO.md).
+
 ## Configuration
 
 `web/.env.local`:
@@ -103,6 +117,12 @@ bar should both be green.
 | `OLLAMA_MODEL` | `qwen3.5:4b` | Default model (tool calling required) |
 | `OLLAMA_THINK` | `false` | Set `true` to let reasoning models think before acting (slower) |
 | `PYMOL_URL` | `http://127.0.0.1:8765` | Render service endpoint |
+| `PYMOL_TOKEN` | empty | Optional shared secret for the PyMOL service |
+| `LLM_PROVIDER` | inferred | `ollama` for local mode, `openai` for Groq/Gemini-compatible APIs |
+| `LLM_BASE_URL` | empty | OpenAI-compatible endpoint, e.g. `https://api.groq.com/openai/v1` |
+| `LLM_API_KEY` | empty | Cloud LLM key (server-side only) |
+| `LLM_MODEL` | empty | Tool-capable cloud model, e.g. `llama-3.3-70b-versatile` |
+| `DEMO_MODE` | `false` | `true` on Render free tier: one 900×675 render per request |
 
 Models that don't advertise tool calling still work for chat but can't drive the tools — the model
 picker flags them.
@@ -136,6 +156,7 @@ bioagent/
 ├── start.ps1                     # launcher
 ├── services/pymol/
 │   ├── server.py                 # FastAPI + PyMOL render pipeline
+│   ├── Dockerfile                # Render / Cloud Run image (Xvfb + Mesa)
 │   ├── requirements.txt
 │   ├── cache/                    # downloaded coordinates (auto)
 │   └── renders/                  # generated PNGs (served statically)
@@ -143,6 +164,9 @@ bioagent/
     ├── app/api/chat/route.ts     # SSE agent endpoint
     ├── app/api/{render,structure,models,health}/route.ts
     ├── lib/agent.ts              # system prompt + tool loop
+    ├── lib/config.ts             # runtime provider / PyMOL settings
+    ├── lib/llm.ts                # Ollama or OpenAI-compatible facade
+    ├── lib/openai.ts             # Groq / Gemini / OpenAI adapter
     ├── lib/ollama.ts             # local LLM client
     ├── lib/tools/*.ts            # database + render tools
     └── components/               # Workspace, ChatPanel, Studio, MolecularViewer, ...

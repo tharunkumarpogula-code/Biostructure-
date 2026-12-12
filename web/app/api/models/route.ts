@@ -1,16 +1,16 @@
-import { DEFAULT_MODEL, listModels } from "@/lib/ollama";
-
+import { DEFAULT_MODEL, LLM_PROVIDER, listModels } from "@/lib/llm";
 
 export async function GET() {
   try {
     const { models, defaultModel } = await listModels();
-    return Response.json({ models, defaultModel });
+    return Response.json({ models, defaultModel, provider: LLM_PROVIDER });
   } catch (error) {
     return Response.json(
       {
         models: [],
         defaultModel: DEFAULT_MODEL,
-        error: error instanceof Error ? error.message : "Ollama unreachable",
+        provider: LLM_PROVIDER,
+        error: error instanceof Error ? error.message : "Model service unreachable",
       },
       { status: 200 },
     );

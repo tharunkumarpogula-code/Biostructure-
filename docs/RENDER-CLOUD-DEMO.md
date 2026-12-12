@@ -1,0 +1,171 @@
+# Render cloud demo
+
+This is the production-style layout for the free demo:
+
+```text
+Browser
+  │
+  ▼
+Render Web Service 1 — Next.js app
+  │  LLM_API_KEY (Groq or Gemini, server-side only)
+  ▼
+OpenAI-compatible cloud LLM
+
+Render Web Service 2 — Docker + FastAPI + PyMOL
+  ▲
+  └── PYMOL_URL + PYMOL_TOKEN
+```
+
+The user's PC is **not** part of this path. Local Ollama mode still works; the cloud
+mode is additive and selected with environment variables.
+
+## 1. Which LLM to use
+
+Use **Groq** for the first demo. It is fast and supports OpenAI-style tool calling.
+Gemini is a drop-in alternative.
+
+### Groq (recommended)
+
+| Render variable | Value |
+| --- | --- |
+| `LLM_PROVIDER` | `openai` |
+| `LLM_BASE_URL` | `https://api.groq.com/openai/v1` |
+| `LLM_API_KEY` | your Groq key |
+| `LLM_MODEL` | a tool-capable Groq model, e.g. `llama-3.3-70b-versatile` |
+
+`LLM_PROVIDER=openai` means "use the OpenAI-compatible protocol"; it does not mean
+the OpenAI company. If the model name has been retired, `openai/gpt-oss-120b` is
+another tool-capable Groq model; otherwise pick any tool-capable model from the Groq
+console and change only `LLM_MODEL`.
+
+### Gemini (alternative)
+
+| Render variable | Value |
+| --- | --- |
+| `LLM_PROVIDER` | `openai` |
+| `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `LLM_API_KEY` | your Gemini API key |
+| `LLM_MODEL` | `gemini-2.5-flash` |
+
+If Gemini's `/models` compatibility endpoint is unavailable, stay on Groq for the
+demo.
+
+**Never paste an API key into chat or commit it.** Put it directly into Render's
+environment-variable screen.
+
+## 2. Create the PyMOL Render service
+
+Do this only after the Dockerfile has been pushed to `main`.
+
+1. Render Dashboard → **New** → **Web Service**.
+2. Connect the `Biostructure-` repository.
+3. Set:
+   - **Name:** `biostructure-pymol`
+   - **Language:** Docker
+   - **Root Directory:** `services/pymol`
+   - **Dockerfile Path:** `Dockerfile`
+   - **Plan:** Free
+   - **Region:** the same region as the Next.js service
+   - **Health Check Path:** `/health`
+4. Add environment variables:
+   - `PYMOL_TOKEN` — generate a long random string and save it; the Next.js
+     service must use the exact same value. For example, in PowerShell:
+     `-join ((48..57)+(65..90)+(97..122) | Get-Random -Count 40 | ForEach-Object {[char]$_})`
+   - `ALLOWED_ORIGINS` — `https://biostructure.onrender.com` (optional; the
+     server-to-server calls do not need CORS, but it keeps the service tidy).
+5. Click **Create Web Service** and wait for the first build. The first build
+   downloads PyMOL and Mesa, so it can take several minutes.
+6. Open `https://<your-pymol-service>.onrender.com/health`. It should return
+   `{"status":"ok",...}`. The first request may take 30–60 seconds while the free
+   instance wakes up.
+
+Do **not** attach a persistent disk. The container writes coordinates and PNGs to
+`/tmp/biostructure/`, which is writable and disappears on restart. That is fine for
+a demo.
+
+## 3. Configure the existing Next.js service
+
+In the Render dashboard, open the existing `biostructure` web service → **Environment**.
+
+Add or update:
+
+```text
+LLM_PROVIDER=openai
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_API_KEY=<your Groq key>
+LLM_MODEL=llama-3.3-70b-versatile
+PYMOL_URL=https://<your-pymol-service>.onrender.com
+PYMOL_TOKEN=<the same random string as the PyMOL service>
+DEMO_MODE=true
+PYMOL_TIMEOUT_MS=240000
+```
+
+Keep the existing build/start settings for the Next.js service. If it is rooted at
+`web`, the usual commands are:
+
+```text
+Build Command: npm install && npm run build
+Start Command: npm run start -- -p $PORT
+```
+
+Then:
+
+1. **Manual Deploy** → **Clear build cache & deploy**.
+   `PYMOL_URL` is read by `next.config.ts` at build time, so a normal restart is not
+   enough after changing it.
+2. Wait for the deploy to finish.
+3. Open `https://biostructure.onrender.com/api/health`. Expected shape:
+
+```json
+{
+  "llm": { "ok": true, "provider": "openai", "model": "llama-3.3-70b-versatile", "detail": "llama-3.3-70b-versatile" },
+  "pymol": { "ok": true, "detail": "3.2.0a" },
+  "ready": true
+}
+```
+
+4. Open `https://biostructure.onrender.com/api/models`. It should return the
+   configured model, not an empty list.
+
+## 4. Smoke test
+
+Ask:
+
+> Show me the EGFR kinase domain bound to erlotinib.
+
+Expected sequence:
+
+1. The agent resolves EGFR through UniProt.
+2. It finds an experimental PDB structure and loads it into the 3D viewer.
+3. It calls PyMOL and returns one ray-traced image.
+4. The evidence cards show the database records.
+5. The header lamps show **LLM ready** and **PyMOL ready**.
+
+The first cloud request of the day may be slow because Render free services sleep.
+Subsequent requests are faster.
+
+## 5. Free-tier limits and what to expect
+
+- Render free web services have **512 MB RAM**, low CPU, and spin down when idle.
+- `DEMO_MODE=true` reduces renders to **900 × 675**, one front view. This keeps
+  PyMOL inside the memory budget.
+- Large multi-chain complexes or surface renders can still be slow. If PyMOL is
+  repeatedly OOM-killed, move the same Docker image to Google Cloud Run's free
+  tier (more memory and CPU within the monthly quota) or use a paid Render instance.
+- Cloud LLM free tiers have rate limits. For a public demo, set a spending cap in
+  the provider console.
+- The app currently has no user authentication. Keep the demo link private, set a
+  provider spending limit, and add authentication before a broad public launch.
+
+## 6. Switching back to local Ollama
+
+On your PC, keep `web/.env.local` as it is:
+
+```text
+OLLAMA_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen3.5:4b
+PYMOL_URL=http://127.0.0.1:8765
+```
+
+With no `LLM_PROVIDER`/`LLM_BASE_URL`/`LLM_API_KEY`, the app selects Ollama. The
+cloud variables above are only for Render.

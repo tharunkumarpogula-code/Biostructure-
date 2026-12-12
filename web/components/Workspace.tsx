@@ -18,8 +18,10 @@ import TopBar from "./TopBar";
 type RenderArtifact = Extract<Artifact, { kind: "render" }>;
 
 interface Health {
-  ollama: boolean;
+  llm: boolean;
   pymol: boolean;
+  llmLabel?: string;
+  cloud?: boolean;
   pymolVersion?: string;
 }
 
@@ -56,8 +58,13 @@ export default function Workspace() {
     (async () => {
       try {
         const res = await fetch("/api/models", { cache: "no-store" });
-        const data = (await res.json()) as { models: ModelInfo[]; defaultModel: string };
+        const data = (await res.json()) as {
+          models: ModelInfo[];
+          defaultModel: string;
+          error?: string;
+        };
         if (cancelled) return;
+        if (data.error) setToast(data.error);
         setModels(data.models ?? []);
         const saved = typeof window !== "undefined" ? localStorage.getItem("bioagent.model") : null;
         const preferred =
@@ -66,7 +73,7 @@ export default function Workspace() {
           "";
         setModel(preferred);
       } catch {
-        if (!cancelled) setToast("Could not reach Ollama — is it running?");
+        if (!cancelled) setToast("Could not reach the model service. Check the deployment configuration.");
       }
     })();
 
@@ -75,13 +82,17 @@ export default function Workspace() {
         const res = await fetch("/api/health", { cache: "no-store" });
         const data = await res.json();
         if (cancelled) return;
+        const pymolDetail = typeof data.pymol?.detail === "string" ? data.pymol.detail : "";
         setHealth({
-          ollama: Boolean(data.ollama?.ok),
+          llm: Boolean(data.llm?.ok),
           pymol: Boolean(data.pymol?.ok),
-          pymolVersion: data.pymol?.detail,
+          llmLabel: data.llm?.provider === "ollama" ? "Ollama" : "LLM",
+          cloud: data.llm?.provider === "openai",
+          pymolVersion:
+            data.pymol?.ok && /^\d/.test(pymolDetail) ? pymolDetail : undefined,
         });
       } catch {
-        if (!cancelled) setHealth({ ollama: false, pymol: false });
+        if (!cancelled) setHealth({ llm: false, pymol: false });
       }
     };
     checkHealth();
@@ -299,7 +310,7 @@ export default function Workspace() {
           const message = error instanceof Error ? error.message : String(error);
           patchMessage(assistantMessage.id, {
             error: message.includes("fetch failed")
-              ? "Could not reach the agent service. Check that Ollama is running."
+              ? "Could not reach the agent service. Check the model and PyMOL services."
               : message,
           });
         }
@@ -396,6 +407,7 @@ export default function Workspace() {
             messages={messages}
             busy={busy}
             model={model}
+            cloud={health?.cloud}
             onSend={send}
             onStop={stop}
           />

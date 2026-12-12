@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 import uuid
@@ -27,17 +28,18 @@ from pathlib import Path
 from typing import Literal, Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 APP_DIR = Path(__file__).resolve().parent
-CACHE_DIR = APP_DIR / "cache"
-RENDER_DIR = APP_DIR / "renders"
-CACHE_DIR.mkdir(exist_ok=True)
-RENDER_DIR.mkdir(exist_ok=True)
+CACHE_DIR = Path(os.environ.get("PYMOL_CACHE_DIR", str(APP_DIR / "cache")))
+RENDER_DIR = Path(os.environ.get("PYMOL_RENDER_DIR", str(APP_DIR / "renders")))
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+RENDER_DIR.mkdir(parents=True, exist_ok=True)
+PYMOL_TOKEN = os.environ.get("PYMOL_TOKEN", "").strip()
 
 UA = {"User-Agent": "BioAgent-Structure-Service/1.0"}
 HTTP_TIMEOUT = httpx.Timeout(60.0, connect=15.0)
@@ -480,13 +482,19 @@ def _render_sync(jobs: list[RenderRequest], resolved: list[dict]) -> tuple[list[
 # --------------------------------------------------------------------------
 
 app = FastAPI(title="BioAgent Structure Render Service", version="1.0.0")
+_origins = [origin.strip() for origin in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_origins or ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.mount("/renders", StaticFiles(directory=str(RENDER_DIR)), name="renders")
+
+
+def _authorize(token: str | None) -> None:
+    if PYMOL_TOKEN and token != PYMOL_TOKEN:
+        raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 @app.get("/health")
@@ -495,7 +503,11 @@ async def health():
 
 
 @app.post("/render")
-async def render(req: RenderRequest):
+async def render(
+    req: RenderRequest,
+    x_pymol_token: str | None = Header(default=None, alias="X-PyMOL-Token"),
+):
+    _authorize(x_pymol_token)
     async with httpx.AsyncClient(headers=UA, timeout=HTTP_TIMEOUT) as client:
         resolved = [await resolve_structure(client, req.source, req.raw_pdb)]
         if req.compare_with:
@@ -511,14 +523,22 @@ async def render(req: RenderRequest):
 
 
 @app.get("/structure/{source:path}", response_class=PlainTextResponse)
-async def structure_text(source: str):
+async def structure_text(
+    source: str,
+    x_pymol_token: str | None = Header(default=None, alias="X-PyMOL-Token"),
+):
+    _authorize(x_pymol_token)
     async with httpx.AsyncClient(headers=UA, timeout=HTTP_TIMEOUT) as client:
         resolved = await resolve_structure(client, source)
     return PlainTextResponse(resolved["path"].read_text(), media_type="chemical/x-pdb")
 
 
 @app.get("/info/{source:path}")
-async def structure_info(source: str):
+async def structure_info(
+    source: str,
+    x_pymol_token: str | None = Header(default=None, alias="X-PyMOL-Token"),
+):
+    _authorize(x_pymol_token)
     async with httpx.AsyncClient(headers=UA, timeout=HTTP_TIMEOUT) as client:
         resolved = await resolve_structure(client, source)
 
@@ -539,4 +559,9 @@ async def structure_info(source: str):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="info")
+    uvicorn.run(
+        app,
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "8765")),
+        log_level="info",
+    )

@@ -27,11 +27,19 @@ interface Props {
   messages: ChatMessage[];
   busy: boolean;
   model?: string;
+  cloud?: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
 }
 
-export default function ChatPanel({ messages, busy, model, onSend, onStop }: Props) {
+export default function ChatPanel({
+  messages,
+  busy,
+  model,
+  cloud,
+  onSend,
+  onStop,
+}: Props) {
   const [input, setInput] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -91,7 +99,9 @@ export default function ChatPanel({ messages, busy, model, onSend, onStop }: Pro
               ))}
             </div>
 
-            <p className="lab-label mt-6">5 databases · 9 instruments · local inference</p>
+            <p className="lab-label mt-6">
+              5 databases · 9 instruments · {cloud ? "cloud inference" : "local inference"}
+            </p>
           </div>
         ) : (
           <>

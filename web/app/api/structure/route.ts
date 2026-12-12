@@ -1,5 +1,4 @@
-import { PYMOL_URL } from "@/lib/ollama";
-
+import { PYMOL_TOKEN, PYMOL_URL } from "@/lib/config";
 
 /**
  * Serves raw coordinates to the in-browser NGL viewer.
@@ -13,6 +12,7 @@ export async function GET(request: Request) {
 
   try {
     const upstream = await fetch(`${PYMOL_URL}/structure/${encodeURIComponent(source)}`, {
+      headers: PYMOL_TOKEN ? { "X-PyMOL-Token": PYMOL_TOKEN } : undefined,
       signal: AbortSignal.timeout(60000),
       cache: "no-store",
     });

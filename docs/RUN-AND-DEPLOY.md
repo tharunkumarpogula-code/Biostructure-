@@ -9,6 +9,11 @@ The app is not a normal static website. It needs three things running at the sam
 a local LLM (Ollama), a Python/PyMOL render service, and the Next.js web app. That shape
 determines which hosts can run it.
 
+> **Current cloud path:** the Render demo now uses a hosted OpenAI-compatible LLM
+> (Groq or Gemini) plus a Dockerized PyMOL service. See
+> [`RENDER-CLOUD-DEMO.md`](RENDER-CLOUD-DEMO.md) for the exact steps. The options below
+> remain useful background and local fallbacks.
+
 ---
 
 ## 1. Run it locally (recommended)

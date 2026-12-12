@@ -1,7 +1,10 @@
-import { PYMOL_URL } from "../ollama";
+import { DEMO_MODE, PYMOL_TIMEOUT_MS, PYMOL_TOKEN, PYMOL_URL } from "../config";
 import type { RenderImage, StructureInfo } from "../types";
 import { fetchJson, num, str } from "./shared";
 import type { ToolDefinition } from "./shared";
+
+const pymolHeaders = (): Record<string, string> | undefined =>
+  PYMOL_TOKEN ? { "X-PyMOL-Token": PYMOL_TOKEN } : undefined;
 
 function normalizeSource(raw: unknown): string {
   const value = str(raw).trim();
@@ -66,7 +69,10 @@ export const focusStructure: ToolDefinition = {
 
     let info: StructureInfo | undefined;
     try {
-      info = await fetchJson<StructureInfo>(`${PYMOL_URL}/info/${source}`, { timeout: 90000 });
+      info = await fetchJson<StructureInfo>(`${PYMOL_URL}/info/${source}`, {
+        timeout: 90000,
+        headers: pymolHeaders(),
+      });
     } catch {
       info = undefined;
     }
@@ -122,7 +128,12 @@ export const renderStructure: ToolDefinition = {
   async run(args) {
     const source = normalizeSource(args.source);
     const compareRaw = str(args.compare_with).trim();
-    const views = ["front", "profile", "quad"].includes(str(args.views)) ? str(args.views) : "front";
+    const requestedViews = ["front", "profile", "quad"].includes(str(args.views))
+      ? str(args.views)
+      : "front";
+    // The free Render instance has 512 MB RAM and limited CPU. One smaller
+    // front view keeps the demo responsive while local mode stays full-size.
+    const views = DEMO_MODE ? "front" : requestedViews;
     const payload = {
       source,
       style: normalizeStyle(args.style),
@@ -134,8 +145,8 @@ export const renderStructure: ToolDefinition = {
       highlight_residues: asList(args.highlight_residues),
       highlight_ligands: Boolean(args.highlight_ligands),
       compare_with: compareRaw ? normalizeSource(compareRaw) : null,
-      width: views === "quad" ? 1000 : 1200,
-      height: views === "quad" ? 750 : 900,
+      width: DEMO_MODE ? 900 : views === "quad" ? 1000 : 1200,
+      height: DEMO_MODE ? 675 : views === "quad" ? 750 : 900,
       ray: true,
     };
 
@@ -145,8 +156,9 @@ export const renderStructure: ToolDefinition = {
       structure: StructureInfo;
     }>(`${PYMOL_URL}/render`, {
       method: "POST",
+      headers: pymolHeaders(),
       body: JSON.stringify(payload),
-      timeout: 240000,
+      timeout: PYMOL_TIMEOUT_MS,
     });
 
     const ms = Date.now() - started;
@@ -177,7 +189,10 @@ export const renderStructure: ToolDefinition = {
 };
 
 export const structureInfoFromService = async (source: string): Promise<StructureInfo> =>
-  fetchJson<StructureInfo>(`${PYMOL_URL}/info/${source}`, { timeout: 90000 });
+  fetchJson<StructureInfo>(`${PYMOL_URL}/info/${source}`, {
+    timeout: 90000,
+    headers: pymolHeaders(),
+  });
 
 export function formatResolution(value: unknown): string {
   const n = num(value);

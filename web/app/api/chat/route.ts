@@ -1,5 +1,5 @@
 import { runAgent } from "@/lib/agent";
-import { DEFAULT_MODEL } from "@/lib/ollama";
+import { DEFAULT_MODEL } from "@/lib/llm";
 import type { AgentEvent } from "@/lib/types";
 
 export const maxDuration = 300;
@@ -31,8 +31,21 @@ export async function POST(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(ctrl) {
       const send = (event: AgentEvent) => {
-        ctrl.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        try {
+          ctrl.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        } catch {
+          /* client disconnected */
+        }
       };
+      // PyMOL renders can take a while on the free tier. Comment frames keep
+      // Render's proxy from treating the SSE connection as idle.
+      const heartbeat = setInterval(() => {
+        try {
+          ctrl.enqueue(encoder.encode(": ping\n\n"));
+        } catch {
+          clearInterval(heartbeat);
+        }
+      }, 15000);
 
       try {
         await runAgent({
@@ -46,6 +59,7 @@ export async function POST(request: Request) {
         send({ type: "error", message });
         send({ type: "done" });
       } finally {
+        clearInterval(heartbeat);
         try {
           ctrl.close();
         } catch {

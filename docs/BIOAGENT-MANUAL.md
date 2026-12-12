@@ -8,6 +8,11 @@ Application: a local structural-biology workbench (Next.js + Ollama + Python/PyM
 This is the single consolidated document. It combines the full project explanation, the
 run guide, the by-hand workflow and the free deployment guide in one place.
 
+> **Cloud demo update:** the app can now run without the user's PC. The current Render layout
+> uses a hosted OpenAI-compatible LLM (Groq or Gemini) plus a Dockerized PyMOL service. See
+> [`RENDER-CLOUD-DEMO.md`](RENDER-CLOUD-DEMO.md) for the exact environment variables and
+> Render click-path. The local Ollama instructions below still apply.
+
 ---
 
 ## Contents

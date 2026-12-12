@@ -14,7 +14,12 @@ interface Props {
   models: ModelInfo[];
   model: string;
   onModel: (model: string) => void;
-  health: { ollama: boolean; pymol: boolean } | null;
+  health: {
+    llm: boolean;
+    pymol: boolean;
+    llmLabel?: string;
+    cloud?: boolean;
+  } | null;
   pymolVersion?: string;
   onNewChat: () => void;
   mobile: "chat" | "studio";
@@ -32,6 +37,26 @@ export default function TopBar({
   onMobile,
 }: Props) {
   const selected = models.find((m) => m.name === model);
+  const modelState =
+    health === null
+      ? "led-warn"
+      : !health.llm
+        ? "led-down"
+        : models.length === 0
+          ? "led-warn"
+          : selected?.supportsTools === false
+            ? "led-warn"
+            : "led-ok";
+  const modelTitle =
+    health === null
+      ? "Checking the model service"
+      : !health.llm
+        ? "Model service offline"
+        : models.length === 0
+          ? "No model reported"
+          : selected?.supportsTools === false
+            ? "This model does not advertise tool calling"
+            : "Tool calling supported";
 
   return (
     <header className="relative z-30 shrink-0 border-b border-rule-strong bg-paper/95 backdrop-blur-sm">
@@ -46,7 +71,9 @@ export default function TopBar({
               <span className="truncate font-serif text-[17px] font-semibold tracking-tight text-ink sm:text-[19px]">
                 BioStructure
               </span>
-              <span className="lab-stamp hidden sm:inline-flex">Local</span>
+              <span className="lab-stamp hidden sm:inline-flex">
+                {health?.cloud ? "Cloud" : "Local"}
+              </span>
             </div>
             <p className="lab-label mt-0.5 truncate text-[8.5px] tracking-[0.12em] sm:text-[9.5px] sm:tracking-[0.16em]">
               <span className="sm:hidden">Structural biology lab</span>
@@ -58,13 +85,11 @@ export default function TopBar({
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <div className="hidden items-center gap-1.5 md:flex">
+          <div className="hidden items-center gap-1.5 lg:flex">
             <StatusLamp
-              label="Ollama"
-              state={health === null ? "checking" : health.ollama ? "ok" : "down"}
-              detail={
-                health === null ? "checking" : health.ollama ? "connected" : "offline"
-              }
+              label={health?.llmLabel ?? "LLM"}
+              state={health === null ? "checking" : health.llm ? "ok" : "down"}
+              detail={health === null ? "checking" : health.llm ? "ready" : "offline"}
             />
             <StatusLamp
               label="PyMOL"
@@ -81,7 +106,10 @@ export default function TopBar({
             />
           </div>
 
-          <div className="relative flex h-8 items-center gap-1 border border-rule bg-card px-1.5 sm:gap-1.5 sm:px-2">
+          <div
+            className="relative flex h-8 items-center gap-1 border border-rule bg-card px-1.5 sm:gap-1.5 sm:px-2"
+            title={model ? `Model: ${model}` : "Model"}
+          >
             <Cpu className="hidden size-3.5 shrink-0 text-ink-faint sm:block" />
             <select
               value={model}
@@ -91,7 +119,7 @@ export default function TopBar({
             >
               {models.length === 0 && (
                 <option value="" className="bg-paper text-ink">
-                  detecting…
+                  {health === null ? "detecting…" : "no model"}
                 </option>
               )}
               {model && !models.some((m) => m.name === model) && (
@@ -107,16 +135,7 @@ export default function TopBar({
               ))}
             </select>
             <ChevronDown className="pointer-events-none absolute right-1.5 size-3 text-ink-faint" />
-            <span
-              className={`led ${
-                selected?.supportsTools === false ? "led-warn" : "led-ok"
-              }`}
-              title={
-                selected?.supportsTools === false
-                  ? "This model does not advertise tool calling"
-                  : "Tool calling supported"
-              }
-            />
+            <span className={`led ${modelState}`} title={modelTitle} />
           </div>
 
           <button

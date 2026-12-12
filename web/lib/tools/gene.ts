@@ -1,4 +1,4 @@
-import { evidence, fetchJson, num, str, truncate } from "./shared";
+import { evidence, fetchJson, str, truncate } from "./shared";
 import type { ToolDefinition } from "./shared";
 
 const EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
