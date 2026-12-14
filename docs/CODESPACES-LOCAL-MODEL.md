@@ -108,6 +108,15 @@ REBUILD=1 bash .devcontainer/start.sh
 
 ## Troubleshooting
 
+**Setup fails with a Yarn/GPG error, `libtiff6`, or Python 3.12**
+
+The Codespace was created with the old Ubuntu 20.04 universal image. The
+current branch uses the Debian 12 Python 3.12 image instead.
+
+Fix it with **Ctrl+Shift+P** → **Codespaces: Rebuild Container**. If that does
+not work, delete the Codespace and create a new one from `codespaces-local`,
+then run `bash .devcontainer/setup.sh` again.
+
 **Setup did not finish**
 
 Re-run it from the Codespace terminal:

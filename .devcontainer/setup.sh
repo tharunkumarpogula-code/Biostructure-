@@ -11,9 +11,12 @@ echo "=========================================="
 
 echo
 echo "== Installing system packages for PyMOL and Ollama =="
-sudo apt-get update
+# Codespaces base images can contain unrelated third-party apt repos with
+# missing keys. Those must not block the packages we actually need.
+sudo apt-get update || true
 sudo apt-get install -y \
   python3 python3-venv python3-pip \
+  build-essential cmake pkg-config \
   curl ca-certificates openssl zstd \
   xvfb xauth \
   libgl1 libgl1-mesa-dri libglx-mesa0 libglu1-mesa libglew2.2 libosmesa6 \
@@ -35,7 +38,14 @@ ollama --version || true
 
 echo
 echo "== Creating the PyMOL Python environment =="
-PYTHON_BIN="$(command -v python3.12 || command -v python3)"
+PYTHON_BIN="$(command -v python3.12 || command -v python3 || true)"
+if [ -z "$PYTHON_BIN" ] || ! "$PYTHON_BIN" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)'; then
+  echo "ERROR: Python 3.12 is required."
+  echo "This Codespace is using an old base image. Rebuild the container,"
+  echo "or delete and recreate the Codespace from the codespaces-local branch."
+  "$PYTHON_BIN" --version 2>/dev/null || true
+  exit 1
+fi
 "$PYTHON_BIN" -m venv services/pymol/.venv
 services/pymol/.venv/bin/python -m pip install --upgrade pip
 services/pymol/.venv/bin/pip install -r services/pymol/requirements.txt
