@@ -4,9 +4,10 @@ A locally-hosted AI agent for structural biology. Ask a question about a protein
 target in plain language — the agent queries live biological databases, decides what structure to
 show, and renders it **with PyMOL** next to an interactive 3D viewer.
 
-It runs locally by default: a local LLM (Ollama), local database calls, local PyMOL rendering.
-It can also run entirely in the cloud with a hosted OpenAI-compatible LLM (Groq or Gemini) and a
-Dockerized PyMOL service on Render — see [docs/RENDER-CLOUD-DEMO.md](docs/RENDER-CLOUD-DEMO.md).
+It runs locally by default: the open-source GGUF model is loaded **inside the Next.js server** through
+`node-llama-cpp`, so there is no cloud API and no separate Ollama service at request time. Database
+calls and PyMOL rendering stay local too. An Ollama mode and a hosted OpenAI-compatible cloud mode
+are also available — see [docs/RENDER-CLOUD-DEMO.md](docs/RENDER-CLOUD-DEMO.md).
 
 ![Structure studio](docs/structure-view.png)
 
@@ -32,11 +33,12 @@ erlotinib highlighted, and the interactive viewer behind the "3D" tab.*
                 ▼                                              ▼
 ┌──────────────────────────────────────┐        ┌───────────────────────────────┐
 │  Agent runtime (Node, route handler) │        │  PyMOL render service         │
-│  · Ollama/cloud chat + tool loop     │───────▶│  FastAPI + pymol-open-source  │
-│  · 9 tools, dedupe + retry guards    │  HTTP  │  · downloads & caches PDBs    │
-│  · streams text / tool / artifact    │        │  · ray-traces PNG views       │
-└───────┬──────────────────────────────┘        └───────────────────────────────┘
-        │ HTTPS
+│  · embedded llama.cpp / Ollama /     │───────▶│  FastAPI + pymol-open-source  │
+│    OpenAI-compatible cloud chat      │  HTTP  │  · downloads & caches PDBs    │
+│  · 9 tools, dedupe + retry guards    │        │  · ray-traces PNG views       │
+│  · streams text / tool / artifact    │        └───────────────────────────────┘
+└───────┬──────────────────────────────┘
+        │ HTTPS (database APIs only)
         ▼
   UniProt · RCSB PDB · AlphaFold DB · NCBI Gene · InterPro
 ```
@@ -60,8 +62,13 @@ answer with identifiers cited*.
 
 - Node.js 20+ (tested on 24)
 - [uv](https://docs.astral.sh/uv/) (manages a Python 3.12 venv — `pymol-open-source` has no 3.13 wheels)
-- [Ollama](https://ollama.com) with a tool-capable model (`qwen3.5:4b` works well and is the default)
+- About 6 GB of free RAM for the default 4B model, and enough disk for the GGUF file
 - Internet access for the database APIs
+
+Embedded mode does **not** require Ollama. Ollama is only used by the optional Ollama mode, or once
+by the setup script to copy an already-downloaded model out of Ollama's store. The recommended model
+is `qwen3.5:4b`: it runs the full multi-step agent loop reliably. `qwen2.5-coder:1.5b` is smaller,
+but in testing it printed tool calls as text instead of calling them.
 
 ## Setup
 
@@ -74,7 +81,14 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 # 2. Web app
 cd ..\..\web
 npm install
+
+# 3. Embedded model (one-time, about 2.5 GB)
+cd ..
+.\scripts\setup-embedded-model.ps1
 ```
+
+The setup script copies `qwen3.5-4b.gguf` into `models/` from the local Ollama store if available.
+The weights are gitignored. You can also point `EMBEDDED_MODEL_PATH` at any compatible GGUF file.
 
 ## Run
 
@@ -95,11 +109,69 @@ npm run dev        # http://localhost:3000
 Check both services are alive: `curl http://localhost:8765/health` and the pills in the app's top
 bar should both be green.
 
+## Embedded local model (default)
+
+The project loads the GGUF file directly in the Next.js server process through
+`node-llama-cpp`. At request time there is no Ollama service, no localhost model API and no cloud
+API key: the model runs in the same Node process as the agent.
+
+The weights live in `models/` and are **not committed to Git**. `start.ps1` runs
+`scripts\setup-embedded-model.ps1`, which:
+
+1. looks for `models/qwen3.5-4b.gguf`;
+2. if it is missing, copies the model from the local Ollama store (the first `FROM` path in
+   `ollama show --modelfile qwen3.5:4b`);
+3. writes `LLM_PROVIDER=embedded`, `EMBEDDED_MODEL_PATH` and `EMBEDDED_MODEL_NAME` to
+   `web\.env.local`.
+
+The first chat request loads the model into RAM. It takes a few seconds and a few GB; later
+requests reuse it. CPU inference is slower than a cloud API, but it is fully local and free.
+On the test machine, a cold start plus the full EGFR multi-tool query took several minutes; a
+simple chat after warm-up is much faster.
+
+To use a different GGUF:
+
+```powershell
+# Copy a model you already have into the project
+.\scripts\setup-embedded-model.ps1 -SourceFile C:\models\my-model.gguf
+
+# Or point at an existing file without copying
+# web\.env.local:
+#   LLM_PROVIDER=embedded
+#   EMBEDDED_MODEL_PATH=C:/models/my-model.gguf
+#   EMBEDDED_MODEL_NAME=my-model
+```
+
+Embedded mode is configured for Qwen3.5's ChatML/`<tool_call>` format. A different model family
+needs a matching chat wrapper in `web/lib/embedded-agent.ts`.
+
+### Ollama alternative
+
+If you prefer Ollama, run:
+
+```powershell
+.\scripts\ensure-local-model.ps1 -Model qwen3.5:4b
+```
+
+It starts Ollama, pulls the model if needed, and writes `LLM_PROVIDER=ollama` plus `OLLAMA_MODEL`
+to `web\.env.local`. Restart the web app afterwards. The model picker lists every model Ollama
+reports.
+
+`qwen3.5:4b` is the recommended model for both modes. It searched UniProt, found PDB 4HJO, loaded
+the 3D viewer, rendered the PyMOL image and wrote the answer in one test. `qwen2.5-coder:1.5b` is
+smaller and faster, but a 1.5B model printed a tool call as a JSON code block instead of executing
+it, so it is not recommended for the agent loop. `gemma4:12b` gives higher-quality prose but needs
+about 10 GB of RAM and is slower on CPU.
+
+For the cloud demo, leave `web\.env.local` alone: Render supplies its own environment variables,
+so the deployed app keeps using OpenRouter while your PC uses the embedded model.
+
 ## Cloud demo (Render)
 
 The demo runs as two Render web services:
 
-1. the existing Next.js app, with `LLM_PROVIDER=openai` and Groq/Gemini credentials;
+1. the existing Next.js app, with `LLM_PROVIDER=openai` and OpenRouter credentials (or any
+   OpenAI-compatible provider);
 2. a Docker service built from `services/pymol`, with `PYMOL_TOKEN` and a free plan.
 
 Set `PYMOL_URL` to the PyMOL service URL and redeploy the Next.js service with a cleared build
@@ -113,12 +185,14 @@ environment variables and free-tier notes are in
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama endpoint |
-| `OLLAMA_MODEL` | `qwen3.5:4b` | Default model (tool calling required) |
+| `LLM_PROVIDER` | `embedded` | `embedded` (GGUF inside Node), `ollama`, or `openai` (any OpenAI-compatible cloud API) |
+| `EMBEDDED_MODEL_PATH` | `../models/qwen3.5-4b.gguf` | GGUF path, relative to `web/` or absolute |
+| `EMBEDDED_MODEL_NAME` | `qwen3.5-4b` | Label shown in the model picker |
+| `OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama endpoint (Ollama mode only) |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | Ollama model (tool calling required) |
 | `OLLAMA_THINK` | `false` | Set `true` to let reasoning models think before acting (slower) |
 | `PYMOL_URL` | `http://127.0.0.1:8765` | Render service endpoint |
 | `PYMOL_TOKEN` | empty | Optional shared secret for the PyMOL service |
-| `LLM_PROVIDER` | inferred | `ollama` for local mode, `openai` for Groq/OpenRouter/Gemini-compatible APIs |
 | `LLM_BASE_URL` | empty | OpenAI-compatible endpoint, e.g. `https://openrouter.ai/api/v1` |
 | `LLM_API_KEY` | empty | Cloud LLM key (server-side only) |
 | `LLM_MODEL` | empty | Tool-capable cloud model, e.g. `openai/gpt-oss-120b` |
@@ -156,6 +230,10 @@ Other endpoints: `GET /health`, `GET /info/{source}`, `GET /structure/{source}` 
 ```
 bioagent/
 ├── start.ps1                     # launcher
+├── scripts/
+│   ├── setup-embedded-model.ps1  # copy/verify the GGUF used by embedded mode
+│   └── ensure-local-model.ps1    # optional Ollama mode
+├── models/                       # local GGUF files (gitignored)
 ├── services/pymol/
 │   ├── server.py                 # FastAPI + PyMOL render pipeline
 │   ├── Dockerfile                # Render / Cloud Run image (Xvfb + Mesa)
@@ -165,11 +243,13 @@ bioagent/
 └── web/
     ├── app/api/chat/route.ts     # SSE agent endpoint
     ├── app/api/{render,structure,models,health}/route.ts
-    ├── lib/agent.ts              # system prompt + tool loop
+    ├── lib/agent.ts              # system prompt + Ollama/cloud tool loop
+    ├── lib/embedded-agent.ts     # embedded llama.cpp tool loop
+    ├── lib/embedded.ts           # GGUF model lifecycle
     ├── lib/config.ts             # runtime provider / PyMOL settings
-    ├── lib/llm.ts                # Ollama or OpenAI-compatible facade
-    ├── lib/openai.ts             # Groq / Gemini / OpenAI adapter
-    ├── lib/ollama.ts             # local LLM client
+    ├── lib/llm.ts                # provider facade
+    ├── lib/openai.ts             # OpenRouter / Groq / Gemini / OpenAI adapter
+    ├── lib/ollama.ts             # optional local Ollama client
     ├── lib/tools/*.ts            # database + render tools
     └── components/               # Workspace, ChatPanel, Studio, MolecularViewer, ...
 ```
@@ -180,5 +260,8 @@ bioagent/
   thread. A quad render of a medium protein takes ~5 s.
 - Structure coordinates are cached under `services/pymol/cache/`; delete it to force re-download.
 - Renders accumulate in `services/pymol/renders/` — safe to clear.
-- The 4B default model is chosen to fit on modest GPUs. Larger local models give better tool
-  selection; cloud models in Ollama also work.
+- The default 4B model is chosen to fit in about 6 GB of RAM. Embedded CPU inference is slower than
+  a cloud API; the first request also pays the model-load cost. Larger local models give better tool
+  selection but need more RAM.
+- Render's free tier cannot run embedded mode: 512 MB RAM is far below the model size. The cloud
+  demo uses OpenRouter instead.

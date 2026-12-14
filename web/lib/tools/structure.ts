@@ -54,7 +54,7 @@ function normalizeColor(raw: unknown): string {
 export const focusStructure: ToolDefinition = {
   name: "focus_structure",
   description:
-    "Load a structure into the user's interactive 3D viewer. source must be 'pdb:1M17' or 'alphafold:P00533'. Use this before rendering so the user can rotate the molecule.",
+    "Load a structure into the user's interactive 3D viewer. source must be 'pdb:1M17' or 'alphafold:P00533'. Call get_structure (or get_protein) first and use the exact title as label. If you have not verified the title, omit label; never guess a protein name from a PDB ID. Use this before rendering so the user can rotate the molecule.",
   parameters: {
     type: "object",
     properties: {
@@ -102,7 +102,7 @@ export const focusStructure: ToolDefinition = {
 export const renderStructure: ToolDefinition = {
   name: "render_structure",
   description:
-    "Ray-trace publication-quality images of a structure with PyMOL and show them in the studio. Use cartoon+spectrum by default. Set highlight_ligands=true for drugs/cofactors, highlight_residues=['45','120','A:731'] for sites of interest, views='quad' for four angles.",
+    "Ray-trace publication-quality images of a structure with PyMOL and show them in the studio. Use cartoon+spectrum by default. Set highlight_ligands=true for drugs/cofactors, highlight_residues=['45','120','A:731'] for sites of interest, views='quad' for four angles. Default to one front view; use views='quad' only when the user explicitly asks for multiple angles. Set compare_with only when the user explicitly asks to compare two structures; never compare by default.",
   parameters: {
     type: "object",
     properties: {

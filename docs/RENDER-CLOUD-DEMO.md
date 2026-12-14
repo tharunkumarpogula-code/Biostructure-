@@ -7,7 +7,7 @@ Browser
   │
   ▼
 Render Web Service 1 — Next.js app
-  │  LLM_API_KEY (Groq or Gemini, server-side only)
+  │  LLM_API_KEY (OpenRouter, server-side only)
   ▼
 OpenAI-compatible cloud LLM
 
@@ -16,8 +16,8 @@ Render Web Service 2 — Docker + FastAPI + PyMOL
   └── PYMOL_URL + PYMOL_TOKEN
 ```
 
-The user's PC is **not** part of this path. Local Ollama mode still works; the cloud
-mode is additive and selected with environment variables.
+The user's PC is **not** part of this path. Local embedded and Ollama modes still
+work; the cloud mode is additive and selected with environment variables.
 
 ## Fastest path: use the Blueprint
 
@@ -30,8 +30,8 @@ by hand or copy the token between services.
    Docker later.
 2. Render Dashboard → **New** → **Blueprint**.
 3. Connect the `Biostructure-` repository. Render reads `render.yaml`.
-4. When Render prompts for `LLM_API_KEY`, paste your Groq key. Leave the generated
-   `PYMOL_TOKEN` alone.
+4. When Render prompts for `LLM_API_KEY`, paste your OpenRouter key (`sk-or-v1-...`).
+   Leave the generated `PYMOL_TOKEN` alone.
 5. Click **Apply** / **Create**.
 6. Wait for both services to deploy. The first PyMOL Docker build takes several
    minutes because it downloads PyMOL, Mesa, and Xvfb.
@@ -228,15 +228,25 @@ Subsequent requests are faster.
 - The app currently has no user authentication. Keep the demo link private, set a
   provider spending limit, and add authentication before a broad public launch.
 
-## 6. Switching back to local Ollama
+## 6. Switching back to local mode
 
-On your PC, keep `web/.env.local` as it is:
+On your PC, keep `web/.env.local` as it is. Embedded mode needs:
 
 ```text
+LLM_PROVIDER=embedded
+EMBEDDED_MODEL_PATH=../models/qwen3.5-4b.gguf
+EMBEDDED_MODEL_NAME=qwen3.5-4b
+PYMOL_URL=http://127.0.0.1:8765
+```
+
+If you prefer Ollama instead:
+
+```text
+LLM_PROVIDER=ollama
 OLLAMA_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=qwen3.5:4b
 PYMOL_URL=http://127.0.0.1:8765
 ```
 
-With no `LLM_PROVIDER`/`LLM_BASE_URL`/`LLM_API_KEY`, the app selects Ollama. The
-cloud variables above are only for Render.
+With no LLM variables at all, the app now defaults to embedded mode. The cloud
+variables above are only for Render.

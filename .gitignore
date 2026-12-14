@@ -9,3 +9,7 @@ services/pymol/renders/
 .env.local
 *.log
 .DS_Store
+models/*.gguf
+models/*.bin
+models/*.safetensors
+.codespace-pymol-token

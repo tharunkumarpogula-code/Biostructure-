@@ -97,8 +97,32 @@ export const searchProteins: ToolDefinition = {
     if (!query) throw new Error("Empty query");
     const limit = Math.min(Math.max(num(args.limit) ?? 5, 1), 8);
     const organism = str(args.organism).trim();
-    const organismClause = organism ? ` AND (organism_name:"${organism}")` : "";
-    const search = `(${query})${organismClause} AND (reviewed:true)`;
+
+    const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const organismNames: Record<string, string> = {
+      human: "Homo sapiens",
+      mouse: "Mus musculus",
+      rat: "Rattus norvegicus",
+      "e. coli": "Escherichia coli",
+      ecoli: "Escherichia coli",
+      yeast: "Saccharomyces cerevisiae",
+    };
+    const organismName = organismNames[organism.toLowerCase()] ?? organism;
+    const organismClause = organismName
+      ? ` AND (organism_name:"${organismName.replace(/"/g, "")}")`
+      : "";
+
+    // "EGFR kinase human" should not rank every human kinase above EGFR. If the
+    // organism was supplied separately, drop it from the text and prefer an
+    // exact-ish gene match before falling back to free text.
+    const text = organism
+      ? query.replace(new RegExp(`\\b${escapeRegex(organism)}\\b`, "ig"), "").replace(/\s+/g, " ").trim() || query
+      : query;
+    const geneToken = text
+      .split(/\s+/)
+      .find((token) => /^(?:[A-Z][A-Z0-9-]{1,11}|[A-Za-z]{1,3}\d{1,5}[A-Za-z0-9-]*)$/.test(token));
+    const textClause = geneToken ? `(gene:${geneToken} OR (${text}))` : `(${text})`;
+    const search = `${textClause}${organismClause} AND (reviewed:true)`;
 
     // No `fields` trimming here: the full entry carries the PDB / AlphaFold cross-references.
     const data = await fetchJson<{ results?: UniProtEntry[] }>(
@@ -127,6 +151,10 @@ export const searchProteins: ToolDefinition = {
           pdbIds: pdbRefs(entry).slice(0, 8).map((p) => p.id),
           hasAlphaFold: Boolean(alphafoldRef(entry)),
         })),
+        nextStep:
+          results.length === 1
+            ? `Call get_protein with accession ${results[0].primaryAccession} to verify function and get its linked PDB IDs before choosing a structure.`
+            : "Pick the best hit and call get_protein with its accession before choosing a structure.",
       },
       artifacts: results.slice(0, 3).map((entry) => evidence(uniprotRecord(entry))),
     };

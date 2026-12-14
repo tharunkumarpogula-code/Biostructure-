@@ -6,11 +6,12 @@ This guide covers two things:
 2. **Putting it online for free**, with the trade-offs of each option.
 
 The app is not a normal static website. It needs three things running at the same time:
-a local LLM (Ollama), a Python/PyMOL render service, and the Next.js web app. That shape
-determines which hosts can run it.
+an LLM, a Python/PyMOL render service, and the Next.js web app. By default the LLM is an
+open-source GGUF file loaded **inside the Next.js server** with `node-llama-cpp`, so no
+separate model service is required. That shape determines which hosts can run it.
 
-> **Current cloud path:** the Render demo now uses a hosted OpenAI-compatible LLM
-> (Groq or Gemini) plus a Dockerized PyMOL service. See
+> **Current cloud path:** the Render demo uses OpenRouter (an OpenAI-compatible LLM)
+> plus a Dockerized PyMOL service. See
 > [`RENDER-CLOUD-DEMO.md`](RENDER-CLOUD-DEMO.md) for the exact steps. The options below
 > remain useful background and local fallbacks.
 
@@ -23,8 +24,9 @@ determines which hosts can run it.
 - Windows, macOS or Linux.
 - **Node.js 20+** (tested on 24).
 - **Python 3.12** plus **uv** (PyMOL has no 3.13 wheels).
-- **Ollama** with a tool-capable model (`qwen3.5:4b` is the default).
+- About **6 GB free RAM** for the default 4B embedded model, plus disk for the GGUF.
 - Internet access for the scientific databases.
+- Optional: Ollama if you prefer Ollama mode; it is not required by embedded mode.
 - Optional: an NVIDIA/AMD GPU for faster model inference. CPU works but is slow.
 
 ### 1.2 First-time install (PowerShell, Windows)
@@ -37,16 +39,22 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 
 cd ..\..\web
 npm install
+
+cd ..
+.\scripts\setup-embedded-model.ps1
 ```
 
-### 1.3 Start Ollama
+The setup script copies `qwen3.5-4b.gguf` into `models/` from the local Ollama store if it is
+available. The weights are gitignored. You can also pass `-SourceFile` with any compatible GGUF.
 
-```powershell
-ollama serve
-ollama pull qwen3.5:4b
-```
+### 1.3 Prepare the model
 
-`ollama serve` is unnecessary if the Ollama desktop app is already running.
+Embedded mode is the default. `setup-embedded-model.ps1` writes `LLM_PROVIDER=embedded`,
+`EMBEDDED_MODEL_PATH` and `EMBEDDED_MODEL_NAME` to `web\.env.local`. There is no Ollama service
+to start.
+
+If you prefer Ollama, run `.\scripts\ensure-local-model.ps1` instead. It starts Ollama, pulls
+`qwen3.5:4b` if needed, and switches `LLM_PROVIDER` to `ollama`.
 
 ### 1.4 Start the app
 
@@ -56,7 +64,8 @@ ollama pull qwen3.5:4b
 ```
 
 The script opens two terminals (PyMOL on `:8765`, Next.js on `:3000`) and then the
-browser. Ollama must already be running.
+browser. It also checks the model: embedded mode verifies the GGUF, Ollama mode starts Ollama
+and pulls the model if needed.
 
 If you prefer manual terminals:
 
@@ -70,7 +79,8 @@ cd web
 npm run dev
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3000>. The first embedded chat loads the model into RAM; later requests
+reuse it.
 
 ### 1.5 Verify
 
@@ -92,11 +102,12 @@ Press `Ctrl+C` in each terminal, or close the windows. The services are independ
 | --- | --- |
 | `Python venv missing` | Re-run the `uv venv` / `uv pip install` steps with Python 3.12. |
 | `pymol` import fails | You are probably on Python 3.13; recreate the venv with 3.12. |
-| Header lamps red | Start Ollama and the uvicorn service; check the two health URLs. |
-| Model list says "detecting…" | `ollama list`; pull a model; refresh. |
+| Header lamps red | Check the two health URLs; in Ollama mode also start Ollama. |
+| Health says model file not found | Run `.\scripts\setup-embedded-model.ps1`; check `EMBEDDED_MODEL_PATH`. |
+| Model list says "detecting…" | Check `/api/health`; in embedded mode verify the GGUF file exists. |
 | Port already in use | `netstat -ano | findstr :3000` (or `:8765`) and stop the PID. |
 | Browser viewer blank | Check WebGL support and the browser console; try Chrome/Edge. |
-| Turns take 1–2 minutes | Normal for a 4B model on CPU. A GPU or a smaller model helps. |
+| First answer takes 1–2 minutes | Normal: the 4B model must load, then CPU inference runs. A GPU or a smaller model helps. |
 
 ### 1.8 Production mode locally
 
@@ -116,6 +127,7 @@ Keep the PyMOL service running with `--workers 1` and no `--reload`.
 | --- | --- | --- |
 | Next.js UI + API routes | Yes, mostly | Node serverless/container. Needs long request support for SSE. |
 | PyMOL service | No on most PaaS | Needs Python + PyMOL + OpenGL/Xvfb; memory and startup limits. |
+| Embedded 4B model | No on most free PaaS | Needs several GB of RAM; Render free is 512 MB. |
 | Ollama + 4B model | No on most free PaaS | Needs several GB of RAM/disk and sustained CPU/GPU. |
 
 So a full free deployment means either:
@@ -204,9 +216,11 @@ Notes:
 4. Add environment variables:
 
    ```
+   LLM_PROVIDER=openai
+   LLM_BASE_URL=https://openrouter.ai/api/v1
+   LLM_API_KEY=sk-or-v1-...
+   LLM_MODEL=openai/gpt-oss-120b
    PYMOL_URL=https://<user>-<space>.hf.space
-   OLLAMA_URL=https://<your-llm-endpoint>
-   OLLAMA_MODEL=<model-name>
    ```
 
 5. Deploy. Vercel builds and serves the UI and the `/api/*` routes.
@@ -224,17 +238,16 @@ Important limits:
 
 ### 4.3 The LLM
 
-The code currently speaks only the **Ollama API**. Three ways to host it:
+The code supports three providers (`LLM_PROVIDER`):
 
-1. **Ollama Cloud / a remote Ollama server.** Set `OLLAMA_URL` and, if the endpoint needs
-   authentication, add an `Authorization` header in `lib/ollama.ts`.
-2. **A free OpenAI-compatible provider** (Groq, Google AI Studio, OpenRouter free models,
-   etc.). These need a small adapter: convert the project's message/tool schema to the
-   provider's format and convert the streamed tool calls back into `AgentEvent`s. Tool
-   calling support and rate limits vary; a model without tools cannot drive the app.
-3. **Your own machine through a tunnel.** Run Ollama locally, expose it with
-   `cloudflared`, and point `OLLAMA_URL` at the tunnel. This is free but the machine must
-   stay on, and exposing an unauthenticated Ollama endpoint is risky.
+1. **Embedded** (`embedded`) — a GGUF file loaded by the Next.js server. Best locally; too large
+   for free cloud web services.
+2. **Ollama** (`ollama`) — a local or tunneled Ollama server via `OLLAMA_URL`.
+3. **OpenAI-compatible** (`openai`) — OpenRouter, Groq, Google AI Studio, Ollama Cloud, etc.
+   Set `LLM_BASE_URL`, `LLM_API_KEY` and a tool-capable `LLM_MODEL`. The cloud demo uses
+   OpenRouter with `openai/gpt-oss-120b`.
+
+For a free public demo, use option 3. A model without tool calling cannot drive the app.
 
 ### 4.4 Summary of Option B
 
@@ -253,11 +266,14 @@ This is the most complete free option if you are willing to administer a Linux s
 1. Create an **Always Free** Ampere A1 instance (typically up to 4 OCPU / 24 GB RAM,
    subject to regional capacity) with Ubuntu.
 2. Open only ports 80/443 in the security list. Keep 3000, 8765 and 11434 private.
-3. Install Node 20, Python 3.12, uv, Ollama, and pull `qwen3.5:4b`.
+3. Install Node 20, Python 3.12 and uv. For embedded mode, copy a GGUF into `models/`; for Ollama
+   mode, install Ollama and pull `qwen3.5:4b`.
 4. Install PyMOL. On ARM, use conda-forge (`pymol-open-source`) or build it; x86 wheels
    are not enough. This is the main technical hurdle.
 5. Clone the repository, install the web dependencies, and set `.env.local` with
-   `OLLAMA_URL=http://127.0.0.1:11434` and `PYMOL_URL=http://127.0.0.1:8765`.
+   `LLM_PROVIDER=embedded` and `EMBEDDED_MODEL_PATH=../models/qwen3.5-4b.gguf`, or use
+   `LLM_PROVIDER=ollama` with `OLLAMA_URL=http://127.0.0.1:11434`. Set
+   `PYMOL_URL=http://127.0.0.1:8765` in either case.
 6. Run the three processes under systemd (or Docker Compose) so they restart on boot.
 7. Put Caddy or Nginx in front of the Next.js app and enable TLS (Let's Encrypt).
 8. Add authentication (Caddy `basic_auth`, Cloudflare Access, or an auth proxy). The app
@@ -287,9 +303,9 @@ against time.
 
 ## 7. Hosts that are not a good fit for the full stack
 
-- **Vercel alone** — cannot run PyMOL or Ollama.
+- **Vercel alone** — cannot run PyMOL or an embedded/Ollama model.
 - **Render free web service** — typically 512 MB RAM and spins down; PyMOL/Next with a
-  model will not fit.
+  model will not fit. Use the hosted-LLM cloud mode instead.
 - **Netlify / Cloudflare Pages** — static/serverless only; no long-running Python/PyMOL.
 - **Railway / Koyeb free tiers** — small memory and trial credits; possible for the UI,
   not for the full stack.
@@ -301,9 +317,15 @@ against time.
 
 | Variable | Where | Meaning |
 | --- | --- | --- |
-| `OLLAMA_URL` | Next.js server | Reachable Ollama or compatible endpoint |
-| `OLLAMA_MODEL` | Next.js server | Default model name |
+| `LLM_PROVIDER` | Next.js server | `embedded`, `ollama`, or `openai` |
+| `EMBEDDED_MODEL_PATH` | Next.js server | GGUF path for embedded mode |
+| `EMBEDDED_MODEL_NAME` | Next.js server | Model label in the picker |
+| `OLLAMA_URL` | Next.js server | Reachable Ollama endpoint (Ollama mode) |
+| `OLLAMA_MODEL` | Next.js server | Ollama model name |
 | `OLLAMA_THINK` | Next.js server | `true` to allow reasoning tokens (slower) |
+| `LLM_BASE_URL` | Next.js server | OpenAI-compatible endpoint (cloud mode) |
+| `LLM_API_KEY` | Next.js server | Cloud key; never expose to the browser |
+| `LLM_MODEL` | Next.js server | Tool-capable cloud model |
 | `PYMOL_URL` | Next.js server + build | Reachable render service |
 
 The browser never receives these values. If you change `PYMOL_URL`, rebuild or redeploy

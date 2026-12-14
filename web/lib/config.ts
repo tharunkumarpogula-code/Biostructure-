@@ -1,12 +1,14 @@
 /**
  * Server-side runtime configuration.
  *
- * Local development stays on Ollama by default. A cloud deployment sets
- * LLM_PROVIDER=openai and points LLM_BASE_URL at any OpenAI-compatible
- * endpoint (Groq, Gemini, OpenRouter, Ollama Cloud, ...).
+ * Local development can use either Ollama or the embedded llama.cpp engine. A
+ * cloud deployment sets LLM_PROVIDER=openai and points LLM_BASE_URL at any
+ * OpenAI-compatible endpoint (Groq, Gemini, OpenRouter, Ollama Cloud, ...).
  */
 
-export type LlmProvider = "ollama" | "openai";
+import path from "node:path";
+
+export type LlmProvider = "ollama" | "openai" | "embedded";
 
 const trimUrl = (value: string) => value.trim().replace(/\/+$/, "");
 
@@ -24,17 +26,32 @@ const normalizeServiceUrl = (value: string, fallback: string) => {
 function resolveProvider(): LlmProvider {
   const raw = (process.env.LLM_PROVIDER ?? "").trim().toLowerCase();
   if (raw === "ollama") return "ollama";
+  if (raw === "embedded" || raw === "local" || raw === "llama") return "embedded";
   if (["openai", "groq", "gemini", "google"].includes(raw)) return "openai";
   // Convenience for cloud deployments that only set the endpoint or key.
   // Detecting either one also lets health report the missing companion value.
   if (process.env.LLM_BASE_URL || process.env.LLM_API_KEY) return "openai";
-  return "ollama";
+  // An explicit Ollama setting still selects Ollama. Otherwise the project
+  // defaults to the embedded GGUF engine.
+  if (process.env.OLLAMA_URL || process.env.OLLAMA_MODEL) return "ollama";
+  return "embedded";
 }
 
 export const LLM_PROVIDER: LlmProvider = resolveProvider();
 
 export const OLLAMA_URL = trimUrl(process.env.OLLAMA_URL ?? "http://127.0.0.1:11434");
 export const OLLAMA_MODEL = (process.env.OLLAMA_MODEL ?? "qwen3.5:4b").trim();
+
+/**
+ * Embedded llama.cpp mode: the Next.js server loads a GGUF file directly.
+ * The default path is relative to the web/ directory.
+ */
+export const EMBEDDED_MODEL_PATH = path.resolve(
+  /* turbopackIgnore: true */
+  process.cwd(),
+  process.env.EMBEDDED_MODEL_PATH ?? "../models/qwen3.5-4b.gguf",
+);
+export const EMBEDDED_MODEL_NAME = (process.env.EMBEDDED_MODEL_NAME ?? "qwen3.5-4b").trim();
 
 export const LLM_BASE_URL = trimUrl(process.env.LLM_BASE_URL ?? "");
 export const LLM_API_KEY = (process.env.LLM_API_KEY ?? "").trim();
@@ -46,8 +63,14 @@ export const LLM_HTTP_REFERER = (
 ).trim();
 export const LLM_APP_TITLE = (process.env.LLM_APP_TITLE ?? "BioStructure Agent").trim();
 
-export const DEFAULT_MODEL = LLM_PROVIDER === "openai" ? LLM_MODEL : OLLAMA_MODEL;
-export const LLM_LABEL = LLM_PROVIDER === "openai" ? "LLM" : "Ollama";
+export const DEFAULT_MODEL =
+  LLM_PROVIDER === "openai"
+    ? LLM_MODEL
+    : LLM_PROVIDER === "embedded"
+      ? EMBEDDED_MODEL_NAME
+      : OLLAMA_MODEL;
+export const LLM_LABEL =
+  LLM_PROVIDER === "openai" ? "LLM" : LLM_PROVIDER === "embedded" ? "Local" : "Ollama";
 
 export const PYMOL_URL = normalizeServiceUrl(
   process.env.PYMOL_URL ?? "",

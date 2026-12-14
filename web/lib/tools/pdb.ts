@@ -108,6 +108,9 @@ export const searchStructures: ToolDefinition = {
     const query = str(args.query).trim();
     if (!query) throw new Error("Empty query");
     const limit = Math.min(Math.max(num(args.limit) ?? 5, 1), 8);
+    // Fetch extra candidates so we can rank by title/entity/ligand matches.
+    // RCSB's combined score sometimes puts a weakly related entry first.
+    const candidates = Math.max(limit, 8);
 
     const searchPayload = (value: string) => ({
       query: {
@@ -128,7 +131,7 @@ export const searchStructures: ToolDefinition = {
       },
       return_type: "entry",
       request_options: {
-        paginate: { start: 0, rows: limit },
+        paginate: { start: 0, rows: candidates },
         results_verbosity: "compact",
         scoring_strategy: "combined",
       },
@@ -149,7 +152,7 @@ export const searchStructures: ToolDefinition = {
           query: { type: "terminal", service: "full_text", parameters: { value: query } },
           return_type: "entry",
           request_options: {
-            paginate: { start: 0, rows: limit },
+            paginate: { start: 0, rows: candidates },
             results_verbosity: "compact",
             scoring_strategy: "combined",
           },
@@ -161,7 +164,7 @@ export const searchStructures: ToolDefinition = {
     const ids = (searchResult.result_set ?? [])
       .map((row) => (typeof row === "string" ? row : row.identifier))
       .filter(Boolean)
-      .slice(0, limit);
+      .slice(0, candidates);
     if (ids.length === 0) {
       return {
         summary: `No PDB entry matched "${query}"`,
@@ -170,11 +173,33 @@ export const searchStructures: ToolDefinition = {
     }
 
     const entries = await entriesByIds(ids);
+    const terms = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((term) => term.length >= 3);
+    const ranked = entries
+      .map((entry) => {
+        const summary = summarizeEntry(entry);
+        const text = [
+          summary.title,
+          ...summary.chains.map((chain) => chain.description),
+          ...summary.chains.map((chain) => chain.organism),
+          ...summary.ligands.map((ligand) => `${ligand.id} ${ligand.name}`),
+        ]
+          .join(" ")
+          .toLowerCase();
+        const score = terms.reduce((n, term) => n + (text.includes(term) ? 1 : 0), 0);
+        return { entry, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((row) => row.entry);
+
     return {
-      summary: `${entries.length} PDB entr${entries.length > 1 ? "ies" : "y"} for "${query}"`,
+      summary: `${ranked.length} PDB entr${ranked.length > 1 ? "ies" : "y"} for "${query}"`,
       content: {
-        found: entries.length,
-        results: entries.map((entry) => {
+        found: ranked.length,
+        results: ranked.map((entry) => {
           const s = summarizeEntry(entry);
           return {
             pdbId: s.pdbId,
@@ -185,8 +210,9 @@ export const searchStructures: ToolDefinition = {
             ligands: s.ligands.map((l) => l.id),
           };
         }),
+        nextStep: "Call get_structure with one of these PDB IDs; do not use an ID that is not listed.",
       },
-      artifacts: entries.slice(0, 3).map((entry) => evidence(pdbRecord(entry))),
+      artifacts: ranked.slice(0, 3).map((entry) => evidence(pdbRecord(entry))),
     };
   },
 };

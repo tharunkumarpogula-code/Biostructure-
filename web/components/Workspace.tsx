@@ -86,7 +86,12 @@ export default function Workspace() {
         setHealth({
           llm: Boolean(data.llm?.ok),
           pymol: Boolean(data.pymol?.ok),
-          llmLabel: data.llm?.provider === "ollama" ? "Ollama" : "LLM",
+          llmLabel:
+            data.llm?.provider === "ollama"
+              ? "Ollama"
+              : data.llm?.provider === "embedded"
+                ? "Local"
+                : "LLM",
           cloud: data.llm?.provider === "openai",
           pymolVersion:
             data.pymol?.ok && /^\d/.test(pymolDetail) ? pymolDetail : undefined,

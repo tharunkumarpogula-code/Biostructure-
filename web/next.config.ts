@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   devIndicators: false,
+  // node-llama-cpp ships native binaries; leave it to Node's require instead of
+  // bundling it into the server output.
+  serverExternalPackages: ["node-llama-cpp"],
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   turbopack: {
     root: process.cwd(),
     rules: {

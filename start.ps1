@@ -17,6 +17,31 @@ if (-not (Test-Path (Join-Path $web "node_modules"))) {
     Pop-Location
 }
 
+$ensureModel = Join-Path $root "scripts\ensure-local-model.ps1"
+$setupEmbedded = Join-Path $root "scripts\setup-embedded-model.ps1"
+$envFile = Join-Path $web ".env.local"
+$provider = "embedded"
+if (Test-Path $envFile) {
+    $providerLine = Get-Content $envFile |
+        Where-Object { $_ -match '^\s*LLM_PROVIDER\s*=' } |
+        Select-Object -First 1
+    if ($providerLine) {
+        $provider = ($providerLine -split '=', 2)[1].Trim().ToLower()
+    }
+}
+
+if ($provider -in @("embedded", "local", "llama")) {
+    if (Test-Path $setupEmbedded) {
+        Write-Host "Checking the embedded local model..." -ForegroundColor Cyan
+        & $setupEmbedded
+        if (-not $?) { exit 1 }
+    }
+} elseif ($provider -eq "ollama" -and (Test-Path $ensureModel)) {
+    Write-Host "Checking the local Ollama model..." -ForegroundColor Cyan
+    & $ensureModel
+    if (-not $?) { exit 1 }
+}
+
 Write-Host "Starting PyMOL render service on :8765" -ForegroundColor Cyan
 Start-Process powershell -ArgumentList @(
     "-NoExit", "-Command",
@@ -33,4 +58,10 @@ Start-Process powershell -ArgumentList @(
 
 Start-Sleep -Seconds 8
 Start-Process "http://localhost:3000"
-Write-Host "Launched. Ollama must be running separately." -ForegroundColor Green
+if ($provider -in @("embedded", "local", "llama")) {
+    Write-Host "Launched. The web app loads the GGUF model directly from .\models (no Ollama, no cloud API)." -ForegroundColor Green
+} elseif ($provider -eq "ollama") {
+    Write-Host "Launched. The app uses the local Ollama model configured in web\.env.local." -ForegroundColor Green
+} else {
+    Write-Host "Launched. The app uses the cloud LLM configured in web\.env.local." -ForegroundColor Green
+}

@@ -1,11 +1,13 @@
 import {
   DEFAULT_MODEL,
+  EMBEDDED_MODEL_NAME,
   LLM_API_KEY,
   LLM_BASE_URL,
   LLM_MODEL,
   LLM_PROVIDER,
   OLLAMA_URL,
 } from "./config";
+import { checkEmbeddedModel, getEmbeddedModelInfo } from "./embedded";
 import * as ollama from "./ollama";
 import * as openai from "./openai";
 import type { LlmChunk, LlmMessage } from "./llm-types";
@@ -16,7 +18,7 @@ export { normalizeToolCalls } from "./ollama";
 
 export interface LlmHealth {
   ok: boolean;
-  provider: "ollama" | "openai";
+  provider: "ollama" | "openai" | "embedded";
   model: string;
   detail?: string;
 }
@@ -35,21 +37,37 @@ export async function* streamChat(options: {
     yield* openai.streamChat(options);
     return;
   }
+  if (LLM_PROVIDER === "embedded") {
+    throw new Error("Embedded mode is handled by runEmbeddedAgent.");
+  }
   yield* ollama.streamChat(options);
 }
 
 export async function listModels(): Promise<{ models: import("./types").ModelInfo[]; defaultModel: string }> {
   if (LLM_PROVIDER === "openai") return openai.listModels();
+  if (LLM_PROVIDER === "embedded") {
+    return { models: [await getEmbeddedModelInfo()], defaultModel: DEFAULT_MODEL };
+  }
   return ollama.listModels();
 }
 
 export async function supportsThinking(model: string): Promise<boolean> {
-  if (LLM_PROVIDER === "openai") return false;
+  if (LLM_PROVIDER === "openai" || LLM_PROVIDER === "embedded") return false;
   return ollama.supportsThinking(model);
 }
 
 /** Lightweight health probe used by the header lamps. */
 export async function checkLlm(): Promise<LlmHealth> {
+  if (LLM_PROVIDER === "embedded") {
+    const { ok, detail } = await checkEmbeddedModel();
+    return {
+      ok,
+      provider: "embedded",
+      model: EMBEDDED_MODEL_NAME,
+      detail,
+    };
+  }
+
   if (LLM_PROVIDER === "openai") {
     if (!LLM_BASE_URL) {
       return {
