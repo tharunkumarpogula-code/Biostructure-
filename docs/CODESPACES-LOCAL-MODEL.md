@@ -108,6 +108,17 @@ REBUILD=1 bash .devcontainer/start.sh
 
 ## Troubleshooting
 
+**Setup did not finish**
+
+Re-run it from the Codespace terminal:
+
+```bash
+bash .devcontainer/setup.sh
+```
+
+It is safe to rerun. It skips Ollama if it is already installed and refreshes
+the Python and Node packages.
+
 **Port 3000 is not public**
 
 Ports tab → right-click 3000 → Port Visibility → Public.
