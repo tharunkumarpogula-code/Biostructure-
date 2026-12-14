@@ -34,6 +34,8 @@ local model, Oracle Always Free needs a card.
 4. Choose **4 cores, 16 GB RAM** if GitHub asks.
 5. Wait for the container to build and `.devcontainer/setup.sh` to finish.
    The first setup installs PyMOL, Ollama, Node packages, and Python packages.
+   It downloads about 1.7 GB for Ollama on top of the normal container image,
+   so allow 10-15 minutes on the first run.
 6. In the Codespace terminal, run:
 
 ```bash

@@ -57,6 +57,8 @@ if ! curl -fsS "$PYMOL_URL/health" >/dev/null 2>&1; then
     export PYMOL_TOKEN
     export PYMOL_CACHE_DIR=/tmp/biostructure/cache
     export PYMOL_RENDER_DIR=/tmp/biostructure/renders
+    export LIBGL_ALWAYS_SOFTWARE=1
+    export MESA_GL_VERSION_OVERRIDE=3.3
     nohup xvfb-run -a .venv/bin/uvicorn server:app \
       --host 127.0.0.1 --port "$PYMOL_PORT" --workers 1 \
       >/tmp/pymol.log 2>&1 &

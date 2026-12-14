@@ -14,7 +14,7 @@ echo "== Installing system packages for PyMOL and Ollama =="
 sudo apt-get update
 sudo apt-get install -y \
   python3 python3-venv python3-pip \
-  curl ca-certificates openssl \
+  curl ca-certificates openssl zstd \
   xvfb xauth \
   libgl1 libgl1-mesa-dri libglx-mesa0 libglu1-mesa libglew2.2 libosmesa6 \
   libglib2.0-0 libx11-6 libxrender1 libxext6 libsm6 libice6 \
@@ -24,9 +24,7 @@ sudo apt-get install -y \
 echo
 echo "== Installing Ollama (no systemd required) =="
 if ! command -v ollama >/dev/null 2>&1; then
-  curl -L --fail --retry 3 https://ollama.com/download/ollama-linux-amd64.tgz -o /tmp/ollama.tgz
-  sudo tar -C /usr/local -xzf /tmp/ollama.tgz
-  rm -f /tmp/ollama.tgz
+  curl -fsSL https://ollama.com/install.sh | sh
 fi
 ollama --version || true
 
