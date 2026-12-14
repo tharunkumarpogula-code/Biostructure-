@@ -11,6 +11,24 @@ PYMOL_URL="http://127.0.0.1:8765"
 PYMOL_PORT="8765"
 WEB_PORT="3000"
 
+if ! command -v ollama >/dev/null 2>&1; then
+  echo "ERROR: Ollama is not installed."
+  echo "Run: bash .devcontainer/setup.sh"
+  exit 1
+fi
+
+if [ ! -x "$ROOT/services/pymol/.venv/bin/uvicorn" ]; then
+  echo "ERROR: The PyMOL Python environment is missing."
+  echo "Run: bash .devcontainer/setup.sh"
+  exit 1
+fi
+
+if [ ! -d "$ROOT/web/node_modules" ]; then
+  echo "ERROR: The web dependencies are missing."
+  echo "Run: bash .devcontainer/setup.sh"
+  exit 1
+fi
+
 echo "=========================================="
 echo " BioStructure - Codespaces local model"
 echo " Model: $MODEL"
@@ -18,17 +36,18 @@ echo "=========================================="
 
 echo
 echo "== Starting Ollama =="
-if ! curl -fsS "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then
+if ! curl -fsS --max-time 2 --connect-timeout 1 "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then
   nohup ollama serve >/tmp/ollama.log 2>&1 &
+  echo "Waiting for Ollama to respond (up to 2 minutes)..."
   for _ in $(seq 1 60); do
-    if curl -fsS "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then
+    if curl -fsS --max-time 2 --connect-timeout 1 "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then
       break
     fi
     sleep 1
   done
 fi
 
-if ! curl -fsS "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then
+if ! curl -fsS --max-time 2 --connect-timeout 1 "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then
   echo "ERROR: Ollama did not start. See /tmp/ollama.log"
   tail -n 50 /tmp/ollama.log || true
   exit 1
@@ -51,7 +70,7 @@ PYMOL_TOKEN="$(cat "$TOKEN_FILE")"
 echo
 echo "== Starting the PyMOL service =="
 mkdir -p /tmp/biostructure/cache /tmp/biostructure/renders
-if ! curl -fsS "$PYMOL_URL/health" >/dev/null 2>&1; then
+if ! curl -fsS --max-time 2 --connect-timeout 1 "$PYMOL_URL/health" >/dev/null 2>&1; then
   (
     cd "$ROOT/services/pymol"
     export PYMOL_TOKEN
@@ -63,15 +82,16 @@ if ! curl -fsS "$PYMOL_URL/health" >/dev/null 2>&1; then
       --host 127.0.0.1 --port "$PYMOL_PORT" --workers 1 \
       >/tmp/pymol.log 2>&1 &
   )
+  echo "Waiting for PyMOL to start (up to 2 minutes)..."
   for _ in $(seq 1 60); do
-    if curl -fsS "$PYMOL_URL/health" >/dev/null 2>&1; then
+    if curl -fsS --max-time 2 --connect-timeout 1 "$PYMOL_URL/health" >/dev/null 2>&1; then
       break
     fi
     sleep 1
   done
 fi
 
-if ! curl -fsS "$PYMOL_URL/health" >/dev/null 2>&1; then
+if ! curl -fsS --max-time 2 --connect-timeout 1 "$PYMOL_URL/health" >/dev/null 2>&1; then
   echo "ERROR: PyMOL did not start. See /tmp/pymol.log"
   tail -n 50 /tmp/pymol.log || true
   exit 1
