@@ -4,6 +4,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+if grep -q '^VERSION_ID="20.04"' /etc/os-release 2>/dev/null; then
+  echo "ERROR: This Codespace is using the old Ubuntu 20.04 image."
+  echo "This build needs Debian 12 with Python 3.12."
+  echo "Rebuild the container (Ctrl+Shift+P -> Codespaces: Rebuild Container)"
+  echo "or delete and recreate the Codespace from codespaces-local."
+  exit 1
+fi
+
 echo "=========================================="
 echo " BioStructure Codespaces setup"
 echo " Root: $ROOT"
