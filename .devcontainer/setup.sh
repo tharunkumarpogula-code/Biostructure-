@@ -24,7 +24,12 @@ sudo apt-get install -y \
 echo
 echo "== Installing Ollama (no systemd required) =="
 if ! command -v ollama >/dev/null 2>&1; then
-  curl -fsSL https://ollama.com/install.sh | sh
+  echo "Downloading Ollama (about 1.7 GB)..."
+  curl -fL --retry 3 --retry-delay 2 \
+    https://ollama.com/download/ollama-linux-amd64.tar.zst \
+    -o /tmp/ollama.tar.zst
+  zstd -d -c /tmp/ollama.tar.zst | sudo tar -xf - -C /usr/local
+  rm -f /tmp/ollama.tar.zst
 fi
 ollama --version || true
 
