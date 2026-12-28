@@ -7,21 +7,31 @@ import {
   ArrowUp,
   ArrowUpRight,
   Atom,
+  Boxes,
   Check,
   ChevronDown,
+  Dna,
   ListChecks,
   Loader2,
   Square,
   TriangleAlert,
 } from "lucide-react";
-import type { ChatMessage } from "@/lib/types";
+import type { ChatMessage, Clarification, ClarificationOption } from "@/lib/types";
 
 const EXAMPLES = [
   "Show me the EGFR kinase domain bound to erlotinib",
   "What does the SARS-CoV-2 main protease structure look like?",
   "Compare human and E. coli dihydrofolate reductase",
   "Where are the domains in BRCA1? Highlight the RING domain",
+  "Build a structure from a sequence",
 ];
+
+const CLARIFY_ICONS: Record<ClarificationOption["id"], React.ElementType> = {
+  protein: Atom,
+  peptide: Boxes,
+  dna: Dna,
+  rna: Dna,
+};
 
 interface Props {
   messages: ChatMessage[];
@@ -62,6 +72,17 @@ export default function ChatPanel({
     onSend(text);
   };
 
+  const draftInput = (text: string) => {
+    setInput(text);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(0, 0);
+      el.scrollTop = 0;
+    });
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -77,8 +98,9 @@ export default function ChatPanel({
               <em className="text-ink-soft">See it in three dimensions.</em>
             </h1>
             <p className="mt-3 max-w-[22rem] text-[12.5px] leading-relaxed text-ink-faint">
-              The workbench searches UniProt, RCSB PDB, AlphaFold DB, NCBI Gene and InterPro,
-              mounts coordinates in the instrument, and exposes plates with PyMOL.
+              Ask about a protein, or paste a molecule name and sequence to build a 3D model. The
+              workbench searches UniProt, RCSB PDB, AlphaFold DB, NCBI Gene and InterPro, mounts
+              coordinates in the instrument, and exposes plates with PyMOL.
             </p>
 
             <div className="mt-7 w-full max-w-[22rem] border-t border-rule-strong sm:max-w-sm">
@@ -100,7 +122,7 @@ export default function ChatPanel({
             </div>
 
             <p className="lab-label mt-6">
-              5 databases · 9 instruments · {cloud ? "cloud inference" : "local inference"}
+              5 databases · 10 instruments · {cloud ? "cloud inference" : "local inference"}
             </p>
           </div>
         ) : (
@@ -113,7 +135,12 @@ export default function ChatPanel({
             </div>
             <div className="space-y-6 px-4 py-5">
               {messages.map((message) => (
-                <Message key={message.id} message={message} busy={busy} />
+                <Message
+                  key={message.id}
+                  message={message}
+                  busy={busy}
+                  onDraft={draftInput}
+                />
               ))}
               <div ref={endRef} />
             </div>
@@ -173,7 +200,15 @@ export default function ChatPanel({
   );
 }
 
-function Message({ message, busy }: { message: ChatMessage; busy: boolean }) {
+function Message({
+  message,
+  busy,
+  onDraft,
+}: {
+  message: ChatMessage;
+  busy: boolean;
+  onDraft: (text: string) => void;
+}) {
   const [openTrace, setOpenTrace] = useState(true);
   const isUser = message.role === "user";
   const pending = busy && message.role === "assistant" && !message.content && !message.error;
@@ -266,6 +301,14 @@ function Message({ message, busy }: { message: ChatMessage; busy: boolean }) {
         </div>
       )}
 
+      {message.clarification && (
+        <ClarificationCard
+          clarification={message.clarification}
+          onDraft={onDraft}
+          disabled={busy}
+        />
+      )}
+
       {pending && (
         <div className="flex items-center gap-1 py-1">
           {[0, 1, 2].map((i) => (
@@ -284,6 +327,67 @@ function Message({ message, busy }: { message: ChatMessage; busy: boolean }) {
           <span className="text-[11.5px] leading-relaxed text-oxblood">{message.error}</span>
         </div>
       )}
+    </div>
+  );
+}
+
+function ClarificationCard({
+  clarification,
+  onDraft,
+  disabled,
+}: {
+  clarification: Clarification;
+  onDraft: (text: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="mt-3 overflow-hidden border border-ink/25 bg-card shadow-[3px_3px_0_0_rgba(27,26,23,0.08)]">
+      <div className="border-b border-rule bg-paper-2/70 px-3 py-2.5">
+        <p className="lab-label text-brass">Build desk · choose a molecule</p>
+        <p className="mt-1 font-serif text-[15px] font-semibold leading-snug text-ink">
+          {clarification.question}
+        </p>
+        {clarification.hint && (
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-faint">
+            {clarification.hint}
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 p-2.5 sm:grid-cols-2">
+        {clarification.options.map((option) => {
+          const Icon = CLARIFY_ICONS[option.id];
+          return (
+            <button
+              key={option.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => onDraft(option.draft)}
+              className="group flex flex-col border border-rule bg-paper/60 p-2.5 text-left transition hover:border-ink hover:bg-paper hover:shadow-[2px_2px_0_0_rgba(27,26,23,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="flex items-center gap-2">
+                <span className="flex size-7 shrink-0 items-center justify-center border border-rule-strong bg-card text-brass transition group-hover:border-ink group-hover:text-ink">
+                  <Icon className="size-3.5" strokeWidth={1.5} />
+                </span>
+                <span className="font-serif text-[13.5px] font-semibold tracking-tight text-ink">
+                  {option.label}
+                </span>
+                <ArrowUpRight className="ml-auto size-3 shrink-0 text-rule-strong transition group-hover:text-ink" />
+              </span>
+              <span className="mt-2 text-[11px] leading-relaxed text-ink-faint">
+                {option.description}
+              </span>
+              <span className="mt-2 font-mono text-[8px] uppercase tracking-[0.14em] text-brass">
+                Use this template
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="border-t border-rule bg-paper-2/40 px-3 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.1em] text-ink-faint">
+        Fill in the molecule name and sequence · then press Enter
+      </div>
     </div>
   );
 }

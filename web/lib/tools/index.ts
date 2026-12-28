@@ -1,4 +1,5 @@
 import { getAlphaFoldModel } from "./alphafold";
+import { buildStructure } from "./build";
 import { searchGenes } from "./gene";
 import { getDomains } from "./interpro";
 import { getStructure, searchStructures } from "./pdb";
@@ -14,6 +15,7 @@ export const TOOLS: ToolDefinition[] = [
   getAlphaFoldModel,
   getDomains,
   searchGenes,
+  buildStructure,
   focusStructure,
   renderStructure,
 ];
@@ -47,6 +49,8 @@ export function toolTitle(name: string, args: Record<string, unknown>): string {
       return `InterPro domains · ${value("accession")}`;
     case "search_genes":
       return `NCBI Gene · ${value("query")}`;
+    case "build_structure":
+      return `Building 3D model · ${value("molecule_name") || value("molecule_type") || "sequence"}`;
     case "focus_structure":
       return `Loading 3D view · ${value("source")}`;
     case "render_structure":

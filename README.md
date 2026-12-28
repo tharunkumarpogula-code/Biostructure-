@@ -35,7 +35,7 @@ erlotinib highlighted, and the interactive viewer behind the "3D" tab.*
 │  Agent runtime (Node, route handler) │        │  PyMOL render service         │
 │  · embedded llama.cpp / Ollama /     │───────▶│  FastAPI + pymol-open-source  │
 │    OpenAI-compatible cloud chat      │  HTTP  │  · downloads & caches PDBs    │
-│  · 9 tools, dedupe + retry guards    │        │  · ray-traces PNG views       │
+│  · 10 tools, dedupe + retry guards   │        │  · ray-traces PNG views       │
 │  · streams text / tool / artifact    │        └───────────────────────────────┘
 └───────┬──────────────────────────────┘
         │ HTTPS (database APIs only)
@@ -52,11 +52,29 @@ erlotinib highlighted, and the interactive viewer behind the "3D" tab.*
 | `get_alphafold_model` | AlphaFold DB | Predicted models with pLDDT confidence when no experiment exists |
 | `get_domains` | InterPro / Pfam | Domain architecture for highlighting sites |
 | `search_genes` | NCBI Gene | Gene symbol, locus, summary |
+| `build_structure` | ESM Atlas / AlphaFold / PyMOL | Builds a 3D model from a user-supplied molecule name + sequence (protein, peptide, DNA or RNA) |
 | `focus_structure` | — | Loads coordinates into the interactive viewer |
 | `render_structure` | PyMOL | Ray-traced cartoon / surface / ligand-highlighted images |
 
 Typical turn: *resolve entity → find experimental structure → load it in 3D → ray-trace it →
 answer with identifiers cited*.
+
+### Building a structure from a sequence
+
+If you only say **“build a structure”**, the assistant stops and shows a visual **Build desk** card
+with four choices: **protein, peptide, DNA, RNA**. Pick one, replace the bracketed placeholders with
+the molecule name and sequence, and send.
+
+With a molecule name + sequence it calls `build_structure`:
+
+- **Protein / peptide**: exact sequence lookup in the free ESM Atlas (ESMFold prediction, pLDDT
+  colored), AlphaFold DB via an exact UniProt name+sequence match, or a short linear peptide
+  (≤ 60 aa) built with PyMOL `fab`.
+- **DNA / RNA**: built directly from the nucleotide sequence (≤ 120 nt) with PyMOL `fnab` (3DNA).
+
+Predicted models are always labelled predicted; PyMOL-built models are labelled as built models,
+not experimental structures or folding predictions. The model mounts in the viewer and is
+ray-traced automatically.
 
 ## Requirements
 

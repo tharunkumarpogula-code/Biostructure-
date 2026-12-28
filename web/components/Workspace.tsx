@@ -289,6 +289,10 @@ export default function Workspace() {
                 applyArtifact(event.artifact);
                 break;
               }
+              case "clarify": {
+                patchMessage(assistantMessage.id, { clarification: event.clarification });
+                break;
+              }
               case "error": {
                 patchMessage(assistantMessage.id, { error: event.message });
                 break;

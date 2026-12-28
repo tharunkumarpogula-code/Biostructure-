@@ -25,7 +25,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
@@ -87,6 +87,24 @@ class StructureRef(BaseModel):
     format: Literal["pdb", "cif"] = "pdb"
 
 
+class BuildRequest(BaseModel):
+    sequence: str = Field(min_length=2, max_length=2000)
+    kind: Literal["peptide", "protein", "dna", "rna"] = "peptide"
+    name: Optional[str] = None
+    ss: Optional[int] = Field(None, ge=1, le=4)
+    dbl_helix: bool = True
+
+
+class ModelImportRequest(BaseModel):
+    pdb: str = Field(min_length=20)
+    id: Optional[str] = Field(None, max_length=64)
+    label: Optional[str] = None
+    kind: Literal["protein", "peptide", "dna", "rna"] = "protein"
+    method: str = "Predicted model"
+    sequence: Optional[str] = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 # --------------------------------------------------------------------------
 # Structure acquisition (async, cached)
 # --------------------------------------------------------------------------
@@ -96,8 +114,27 @@ def _cache_path(key: str, fmt: str) -> Path:
     return CACHE_DIR / f"{digest}.{fmt}"
 
 
+BUILT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _built_paths(ident: str) -> tuple[Path, Path]:
+    if not BUILT_ID_RE.fullmatch(ident):
+        raise HTTPException(400, "Invalid built model id")
+    return CACHE_DIR / f"built_{ident}.pdb", CACHE_DIR / f"built_{ident}.json"
+
+
+def _read_built_meta(ident: str) -> dict:
+    try:
+        _, meta_path = _built_paths(ident)
+        if meta_path.exists():
+            return json.loads(meta_path.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
 def parse_source(source: str) -> tuple[str, str]:
-    """Return (kind, identifier). Accepts 'pdb:1abc', '1abc', 'alphafold:P00533'."""
+    """Return (kind, identifier). Accepts 'pdb:1abc', '1abc', 'alphafold:P00533', 'built:<id>'."""
     source = source.strip()
     if ":" in source:
         kind, ident = source.split(":", 1)
@@ -107,6 +144,8 @@ def parse_source(source: str) -> tuple[str, str]:
             return "pdb", ident.upper()
         if kind in ("alphafold", "af", "uniprot", "afdb"):
             return "alphafold", ident.upper()
+        if kind in ("built", "build", "model", "sequence"):
+            return "built", ident
         raise HTTPException(400, f"Unknown source kind '{kind}'")
     if re.fullmatch(r"\d[A-Za-z0-9]{3}", source):
         return "pdb", source.upper()
@@ -134,6 +173,12 @@ async def resolve_structure(
         return {"path": path, "format": "pdb", "kind": "raw", "id": "inline", "source": "inline"}
 
     kind, ident = parse_source(source)
+
+    if kind == "built":
+        pdb_path, _ = _built_paths(ident)
+        if not pdb_path.exists():
+            raise HTTPException(404, f"Built model '{ident}' not found. Build it again.")
+        return {"path": pdb_path, "format": "pdb", "kind": "built", "id": ident, "source": f"built:{ident}"}
 
     if kind == "pdb":
         pdb_path = CACHE_DIR / f"pdb_{ident}.pdb"
@@ -189,6 +234,12 @@ async def resolve_structure(
 IONS = {
     "NA", "K", "CL", "MG", "CA", "ZN", "MN", "FE", "CU", "CO", "NI", "CD",
     "HG", "SO4", "PO4", "IOD", "BR",
+}
+
+NUCLEIC_RESN = {
+    "A", "C", "G", "U", "T", "N",
+    "DA", "DC", "DG", "DT", "DU", "DN",
+    "RA", "RC", "RG", "RU", "RN",
 }
 
 PALETTES = {
@@ -276,7 +327,10 @@ def _structure_info(cmd) -> dict:
             seqs[current] += line.strip()
 
     for chain in cmd.get_chains("polymer"):
-        residues = cmd.count_atoms(f"polymer and chain {chain} and name CA")
+        # Proteins have one CA per residue; nucleic acids have C1' instead.
+        residues = cmd.count_atoms(
+            f"polymer and chain {chain} and (name CA or name C1')"
+        )
         chains.append(
             {
                 "id": chain,
@@ -293,7 +347,7 @@ def _structure_info(cmd) -> dict:
             if key in seen:
                 continue
             seen.add(key)
-            if atom.resn.upper() in IONS:
+            if atom.resn.upper() in IONS or atom.resn.upper() in NUCLEIC_RESN:
                 continue
             ligands.append({"resn": atom.resn, "chain": atom.chain, "resi": str(atom.resi)})
     except Exception:
@@ -307,6 +361,32 @@ def _structure_info(cmd) -> dict:
         "ligands": ligands[:40],
         "n_ligands": len(ligands),
     }
+
+
+def _apply_built_overrides(info: dict, meta: dict) -> dict:
+    """Use build metadata for nucleic-acid counts; PyMOL classifies terminal
+    3DNA nucleotides outside 'polymer', which would otherwise show 0 residues."""
+    kind = meta.get("kind")
+    seq_len = meta.get("sequence_length") or len(meta.get("sequence") or "")
+    if kind not in ("dna", "rna") or not seq_len:
+        return info
+    chains = list(info.get("chains") or [])
+    if kind == "dna":
+        existing = {c.get("id") for c in chains}
+        for cid in ("A", "B"):
+            if cid not in existing:
+                chains.append({"id": cid, "residues": 0, "sequence": ""})
+        chains.sort(key=lambda c: str(c.get("id", "")))
+    elif not chains:
+        chains = [{"id": "A", "residues": 0, "sequence": meta.get("sequence", "")}]
+    for chain in chains:
+        chain["residues"] = int(seq_len)
+    info["chains"] = chains
+    info["n_chains"] = len(chains)
+    info["n_residues"] = int(seq_len) * len(chains)
+    info["ligands"] = []
+    info["n_ligands"] = 0
+    return info
 
 
 def _apply_spec(cmd, req: RenderRequest, obj: str, slot: int) -> None:
@@ -461,6 +541,13 @@ def _render_sync(jobs: list[RenderRequest], resolved: list[dict]) -> tuple[list[
         )
 
     info = _structure_info(cmd)
+    built_meta = (
+        _read_built_meta(str(resolved[0].get("id") or ""))
+        if resolved[0].get("kind") == "built"
+        else {}
+    )
+    if built_meta:
+        info = _apply_built_overrides(info, built_meta)
     info.update(
         {
             "source": resolved[0].get("source"),
@@ -471,10 +558,48 @@ def _render_sync(jobs: list[RenderRequest], resolved: list[dict]) -> tuple[list[
             "style": req.style,
             "color": req.color,
             "objects": list(cmd.get_names("objects")),
-            "title": _safe_title(cmd),
+            "title": built_meta.get("label") or _safe_title(cmd),
+            "method": built_meta.get("method"),
+            "molecule_type": built_meta.get("kind"),
+            "model_note": built_meta.get("note"),
+            "mean_plddt": built_meta.get("mean_plddt"),
+            "ptm": built_meta.get("ptm"),
         }
     )
     return images, info
+
+
+# --------------------------------------------------------------------------
+# Sequence-built models
+# --------------------------------------------------------------------------
+
+AA_STANDARD = set("ACDEFGHIKLMNPQRSTVWY")
+DNA_LETTERS = set("ACGTN")
+RNA_LETTERS = set("ACGUN")
+
+
+def _build_sync(req: BuildRequest, pdb_path: Path, seq: str) -> dict:
+    """Build a peptide or nucleic-acid model on the PyMOL worker thread."""
+    _ensure_pymol()
+    from pymol import cmd
+
+    cmd.reinitialize()
+    if req.kind in ("peptide", "protein"):
+        if req.ss:
+            cmd.fab(seq, "target", ss=req.ss)
+        else:
+            cmd.fab(seq, "target")
+        # fab leaves the chain id blank; give it A so the viewer and info
+        # endpoint have a stable chain name.
+        cmd.alter("target", "chain='A'")
+        cmd.sort("target")
+    elif req.kind == "dna":
+        cmd.fnab(seq, "target", mode="DNA", form="B", dbl_helix=1 if req.dbl_helix else 0)
+    else:
+        cmd.fnab(seq, "target", mode="RNA", form="A", dbl_helix=0)
+
+    cmd.save(str(pdb_path), "target", format="pdb")
+    return _structure_info(cmd)
 
 
 # --------------------------------------------------------------------------
@@ -522,6 +647,117 @@ async def render(
     return {"images": images, "structure": info, "spec": req.model_dump()}
 
 
+@app.post("/build")
+async def build_model(
+    req: BuildRequest,
+    x_pymol_token: str | None = Header(default=None, alias="X-PyMOL-Token"),
+):
+    """Build a short peptide or DNA/RNA model from a sequence with PyMOL."""
+    _authorize(x_pymol_token)
+    seq = re.sub(r"[^A-Za-z]", "", req.sequence).upper()
+    if len(seq) < 2:
+        raise HTTPException(400, "Sequence is too short to build")
+
+    if req.kind in ("peptide", "protein"):
+        if not set(seq) <= AA_STANDARD:
+            raise HTTPException(
+                400,
+                "PyMOL's peptide builder accepts the 20 standard amino acids only (ACDEFGHIKLMNPQRSTVWY).",
+            )
+        if len(seq) > 120:
+            raise HTTPException(400, "Sequence is too long for the PyMOL peptide builder (max 120 aa)")
+    elif req.kind == "dna":
+        if not set(seq) <= DNA_LETTERS:
+            raise HTTPException(400, "DNA sequences may contain only A, C, G, T or N")
+        if len(seq) > 200:
+            raise HTTPException(400, "DNA sequence is too long for the PyMOL builder (max 200 nt)")
+    else:
+        if not set(seq) <= RNA_LETTERS:
+            raise HTTPException(400, "RNA sequences may contain only A, C, G, U or N")
+        if len(seq) > 200:
+            raise HTTPException(400, "RNA sequence is too long for the PyMOL builder (max 200 nt)")
+
+    ident = hashlib.sha1(f"{req.kind}:{seq}:{req.name or ''}".encode()).hexdigest()[:16]
+    pdb_path, meta_path = _built_paths(ident)
+    label = (req.name or f"{req.kind} ({len(seq)} residues)").strip()[:160]
+    method = "PyMOL fab" if req.kind in ("peptide", "protein") else "PyMOL fnab (3DNA)"
+    note = (
+        "Built directly from the sequence as a linear peptide with PyMOL fab. "
+        "Not a folding prediction and not experimental."
+        if req.kind in ("peptide", "protein")
+        else "Built directly from the sequence with PyMOL fnab (3DNA). "
+        "Not a folding prediction and not experimental."
+    )
+
+    loop = __import__("asyncio").get_running_loop()
+    try:
+        info = await loop.run_in_executor(_executor, _build_sync, req, pdb_path, seq)
+    except Exception as exc:
+        raise HTTPException(500, f"Build failed: {exc}") from exc
+
+    meta = {
+        "id": ident,
+        "label": label,
+        "kind": req.kind,
+        "method": method,
+        "sequence": seq,
+        "sequence_length": len(seq),
+        "note": note,
+        "model_kind": "built",
+        "created_at": time.time(),
+    }
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+    source = f"built:{ident}"
+    info = _apply_built_overrides(info, meta)
+    info.update(
+        {
+            "source": source,
+            "id": ident,
+            "kind": "built",
+            "title": label,
+            "method": method,
+            "molecule_type": req.kind,
+            "model_note": note,
+            "sequence_length": len(seq),
+        }
+    )
+    return {"source": source, "id": ident, "label": label, "info": info, "meta": meta}
+
+
+@app.post("/model")
+async def import_model(
+    req: ModelImportRequest,
+    x_pymol_token: str | None = Header(default=None, alias="X-PyMOL-Token"),
+):
+    """Store externally predicted coordinates (ESMFold) so they can be viewed/rendered."""
+    _authorize(x_pymol_token)
+    pdb = req.pdb.strip()
+    if "ATOM" not in pdb and "HETATM" not in pdb:
+        raise HTTPException(400, "No coordinate records found in PDB text")
+
+    ident = (req.id or hashlib.sha1(pdb.encode()).hexdigest()[:16]).strip()
+    pdb_path, meta_path = _built_paths(ident)
+    pdb_path.write_text(pdb + ("\n" if not pdb.endswith("\n") else ""), encoding="utf-8")
+
+    label = (req.label or f"Built model {ident}").strip()[:160]
+    meta = {
+        **req.metadata,
+        "id": ident,
+        "label": label,
+        "kind": req.kind,
+        "method": req.method,
+        "sequence": req.sequence,
+        "sequence_length": len(req.sequence) if req.sequence else None,
+        "model_kind": "predicted"
+        if ("ESMFold" in req.method or "AlphaFold" in req.method)
+        else "built",
+        "created_at": time.time(),
+    }
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return {"source": f"built:{ident}", "id": ident, "label": label}
+
+
 @app.get("/structure/{source:path}", response_class=PlainTextResponse)
 async def structure_text(
     source: str,
@@ -553,7 +789,24 @@ async def structure_info(
         return info
 
     loop = __import__("asyncio").get_running_loop()
-    return await loop.run_in_executor(_executor, _inspect)
+    info = await loop.run_in_executor(_executor, _inspect)
+    if resolved.get("kind") == "built":
+        meta = _read_built_meta(str(resolved.get("id") or ""))
+        if meta:
+            info = _apply_built_overrides(info, meta)
+            info.update(
+                {
+                    "title": meta.get("label") or info.get("title") or "",
+                    "method": meta.get("method"),
+                    "molecule_type": meta.get("kind"),
+                    "model_note": meta.get("note"),
+                    "mean_plddt": meta.get("mean_plddt"),
+                    "ptm": meta.get("ptm"),
+                    "sequence_length": meta.get("sequence_length")
+                    or (len(meta.get("sequence") or "") or None),
+                }
+            )
+    return info
 
 
 if __name__ == "__main__":

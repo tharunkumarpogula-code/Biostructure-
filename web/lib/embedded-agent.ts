@@ -73,6 +73,7 @@ export async function runEmbeddedAgent({
     let called = 0;
     let attempts = 0;
     let lastFocusedSource: string | undefined;
+    let lastBuiltColor: string | undefined;
     let rendered = false;
     const functions: Record<string, ChatSessionModelFunction> = {};
     // Tool schemas are plain JSON Schema objects. Narrow the generic helper
@@ -144,6 +145,10 @@ export async function runEmbeddedAgent({
             if (tool.name === "focus_structure") {
               const content = result.content as { source?: unknown };
               if (typeof content.source === "string") lastFocusedSource = content.source;
+            } else if (tool.name === "build_structure") {
+              const content = result.content as { source?: unknown; recommendedColor?: unknown };
+              if (typeof content.source === "string") lastFocusedSource = content.source;
+              if (typeof content.recommendedColor === "string") lastBuiltColor = content.recommendedColor;
             } else if (tool.name === "render_structure") {
               rendered = true;
             }
@@ -192,15 +197,26 @@ export async function runEmbeddedAgent({
     });
 
     // Small models occasionally load a structure and forget the final render.
-    // If the user explicitly asked for an image, make sure one exists.
-    const wantsImage = /\b(render|image|picture|visuali[sz]e)\b/i.test(latest.content);
+    // If the user explicitly asked for an image, build or visualization, make
+    // sure one exists.
+    const wantsImage =
+      /\b(render|image|picture|visuali[sz]e|show|display|build|built|construct|create|generate|make|model)\b/i.test(
+        latest.content,
+      );
     if (!rendered && lastFocusedSource && wantsImage && !signal?.aborted) {
       const renderTool = TOOL_MAP.get("render_structure");
       if (renderTool) {
+        const allowedColors = ["spectrum", "chain", "secondary", "bfactor", "grey", "rainbow"];
+        const autoColor =
+          lastBuiltColor && allowedColors.includes(lastBuiltColor)
+            ? lastBuiltColor
+            : lastFocusedSource.startsWith("alphafold:")
+              ? "bfactor"
+              : "spectrum";
         const args = {
           source: lastFocusedSource,
           style: /\bsurface\b/i.test(latest.content) ? "surface" : "cartoon",
-          color: lastFocusedSource.startsWith("alphafold:") ? "bfactor" : "spectrum",
+          color: autoColor,
           views: /\b(quad|four angles|multiple angles)\b/i.test(latest.content) ? "quad" : "front",
           background: "white",
           highlight_ligands: /\b(ligand|drug|inhibitor|bound|complex)\b/i.test(latest.content),

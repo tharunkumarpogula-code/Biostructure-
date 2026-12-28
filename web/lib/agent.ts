@@ -1,5 +1,6 @@
 import { DEFAULT_MODEL, normalizeToolCalls, streamChat } from "./llm";
 import { LLM_PROVIDER } from "./config";
+import { buildClarificationFor } from "./build-intent";
 import { runEmbeddedAgent } from "./embedded-agent";
 import { SYSTEM_PROMPT } from "./prompt";
 import type { LlmMessage } from "./llm";
@@ -18,6 +19,19 @@ interface RunOptions {
 const MAX_ROUNDS = 7;
 
 export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }: RunOptions) {
+  const latestUser = [...history].reverse().find((message) => message.role === "user");
+  const clarification = latestUser ? buildClarificationFor(latestUser.content) : undefined;
+  if (clarification) {
+    emit({
+      type: "text",
+      delta:
+        "I can build that. Tell me what you want specifically and I will show the 3D model clearly.",
+    });
+    emit({ type: "clarify", clarification });
+    emit({ type: "done" });
+    return;
+  }
+
   if (LLM_PROVIDER === "embedded") {
     await runEmbeddedAgent({ model, history, emit, signal });
     return;

@@ -47,6 +47,12 @@ export interface StructureInfo {
   rendered_at?: number;
   style?: string;
   color?: string;
+  method?: string;
+  molecule_type?: string;
+  model_note?: string;
+  mean_plddt?: number;
+  ptm?: number;
+  sequence_length?: number;
 }
 
 export interface RenderImage {
@@ -91,6 +97,19 @@ export type Artifact =
       record: EvidenceRecord;
     };
 
+export interface ClarificationOption {
+  id: "protein" | "peptide" | "dna" | "rna";
+  label: string;
+  description: string;
+  draft: string;
+}
+
+export interface Clarification {
+  question: string;
+  hint?: string;
+  options: ClarificationOption[];
+}
+
 export interface ToolTrace {
   id: string;
   name: string;
@@ -116,6 +135,7 @@ export type AgentEvent =
       durationMs: number;
     }
   | { type: "artifact"; artifact: Artifact }
+  | { type: "clarify"; clarification: Clarification }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -124,6 +144,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   trace?: ToolTrace[];
+  clarification?: Clarification;
   createdAt: number;
   error?: string;
 }
