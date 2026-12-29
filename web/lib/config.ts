@@ -1,14 +1,12 @@
 /**
  * Server-side runtime configuration.
  *
- * Local development can use either Ollama or the embedded llama.cpp engine. A
- * cloud deployment sets LLM_PROVIDER=openai and points LLM_BASE_URL at any
- * OpenAI-compatible endpoint (Groq, Gemini, OpenRouter, Ollama Cloud, ...).
+ * Ollama Cloud is the default and recommended LLM provider. A legacy
+ * OpenAI-compatible cloud provider is still available when LLM_PROVIDER=openai
+ * is set explicitly. All credentials stay on the server.
  */
 
-import path from "node:path";
-
-export type LlmProvider = "ollama" | "openai" | "embedded";
+export type LlmProvider = "ollama-cloud" | "openai";
 
 const trimUrl = (value: string) => value.trim().replace(/\/+$/, "");
 
@@ -23,35 +21,52 @@ const normalizeServiceUrl = (value: string, fallback: string) => {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 };
 
+/**
+ * The documented Ollama Cloud API base URL is https://ollama.com/api. If the
+ * operator supplies only the host, add the /api path so requests still work.
+ */
+const normalizeOllamaBaseUrl = (value: string | undefined) => {
+  const trimmed = trimUrl(value ?? "");
+  if (!trimmed) return "https://ollama.com/api";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname === "/" || parsed.pathname === "") {
+      return `${trimmed}/api`;
+    }
+  } catch {
+    /* keep the configured value and let the request report it */
+  }
+  return trimmed;
+};
+
 function resolveProvider(): LlmProvider {
   const raw = (process.env.LLM_PROVIDER ?? "").trim().toLowerCase();
-  if (raw === "ollama") return "ollama";
-  if (raw === "embedded" || raw === "local" || raw === "llama") return "embedded";
   if (["openai", "groq", "gemini", "google"].includes(raw)) return "openai";
-  // Convenience for cloud deployments that only set the endpoint or key.
-  // Detecting either one also lets health report the missing companion value.
+  // "ollama" is kept as an alias for Ollama Cloud. Removed local modes
+  // (embedded/local/llama) intentionally fall through to Ollama Cloud instead
+  // of loading weights on this machine.
+  if (["ollama-cloud", "ollama", "cloud"].includes(raw)) return "ollama-cloud";
+  if (raw) return "ollama-cloud";
+
+  if (process.env.OLLAMA_API_KEY || process.env.OLLAMA_BASE_URL || process.env.OLLAMA_MODEL) {
+    return "ollama-cloud";
+  }
   if (process.env.LLM_BASE_URL || process.env.LLM_API_KEY) return "openai";
-  // An explicit Ollama setting still selects Ollama. Otherwise the project
-  // defaults to the embedded GGUF engine.
-  if (process.env.OLLAMA_URL || process.env.OLLAMA_MODEL) return "ollama";
-  return "embedded";
+  return "ollama-cloud";
 }
 
 export const LLM_PROVIDER: LlmProvider = resolveProvider();
 
-export const OLLAMA_URL = trimUrl(process.env.OLLAMA_URL ?? "http://127.0.0.1:11434");
-export const OLLAMA_MODEL = (process.env.OLLAMA_MODEL ?? "qwen3.5:4b").trim();
+export const OLLAMA_BASE_URL = normalizeOllamaBaseUrl(process.env.OLLAMA_BASE_URL);
+export const OLLAMA_API_KEY = (process.env.OLLAMA_API_KEY ?? "").trim();
+export const OLLAMA_MODEL = (process.env.OLLAMA_MODEL ?? "").trim();
+export const OLLAMA_THINK = (process.env.OLLAMA_THINK ?? "false").trim().toLowerCase() === "true";
 
-/**
- * Embedded llama.cpp mode: the Next.js server loads a GGUF file directly.
- * The default path is relative to the web/ directory.
- */
-export const EMBEDDED_MODEL_PATH = path.resolve(
-  /* turbopackIgnore: true */
-  process.cwd(),
-  process.env.EMBEDDED_MODEL_PATH ?? "../models/qwen3.5-4b.gguf",
-);
-export const EMBEDDED_MODEL_NAME = (process.env.EMBEDDED_MODEL_NAME ?? "qwen3.5-4b").trim();
+const configuredOllamaTimeout = Number(process.env.OLLAMA_REQUEST_TIMEOUT_MS ?? 120000);
+export const OLLAMA_REQUEST_TIMEOUT_MS =
+  Number.isFinite(configuredOllamaTimeout) && configuredOllamaTimeout > 0
+    ? configuredOllamaTimeout
+    : 120000;
 
 export const LLM_BASE_URL = trimUrl(process.env.LLM_BASE_URL ?? "");
 export const LLM_API_KEY = (process.env.LLM_API_KEY ?? "").trim();
@@ -63,14 +78,8 @@ export const LLM_HTTP_REFERER = (
 ).trim();
 export const LLM_APP_TITLE = (process.env.LLM_APP_TITLE ?? "BioStructure Agent").trim();
 
-export const DEFAULT_MODEL =
-  LLM_PROVIDER === "openai"
-    ? LLM_MODEL
-    : LLM_PROVIDER === "embedded"
-      ? EMBEDDED_MODEL_NAME
-      : OLLAMA_MODEL;
-export const LLM_LABEL =
-  LLM_PROVIDER === "openai" ? "LLM" : LLM_PROVIDER === "embedded" ? "Local" : "Ollama";
+export const DEFAULT_MODEL = LLM_PROVIDER === "openai" ? LLM_MODEL : OLLAMA_MODEL;
+export const LLM_LABEL = LLM_PROVIDER === "openai" ? "LLM" : "Ollama Cloud";
 
 export const PYMOL_URL = normalizeServiceUrl(
   process.env.PYMOL_URL ?? "",

@@ -8,9 +8,11 @@ the code.
 It describes the workspace copy at `A:\PROJECT-V\bioagent` (the redesigned UI is
 uncommitted there). The live copy at `C:\Users\pogul\bioagent` is a different checkout.
 
-> **Cloud update:** the app can now run without the user's PC. See
-> [`RENDER-CLOUD-DEMO.md`](RENDER-CLOUD-DEMO.md) for the Render + Groq/Gemini + Docker
-> PyMOL layout. The local architecture described here remains the development mode.
+> **Ollama Cloud update:** inference now runs exclusively through the official Ollama
+> Cloud API (`https://ollama.com/api`) with server-side `OLLAMA_API_KEY`, `OLLAMA_MODEL`
+> and `OLLAMA_BASE_URL`. There is no local Ollama process, GGUF file or embedded model
+> runtime. See [`RENDER-CLOUD-DEMO.md`](RENDER-CLOUD-DEMO.md) for the Render layout
+> (Ollama Cloud + Docker PyMOL) and [`RUN-AND-DEPLOY.md`](RUN-AND-DEPLOY.md) for setup.
 
 ---
 
@@ -35,16 +37,17 @@ uncommitted there). The live copy at `C:\Users\pogul\bioagent` is a different ch
 
 ## 1. The one-paragraph version
 
-BioStructure Agent is a local web application. You type a question such as *"Show me the
-EGFR kinase domain bound to erlotinib."* A local large language model (Ollama) decides
-which biological databases to query. Nine small TypeScript functions ("tools") call
-UniProt, RCSB PDB, AlphaFold DB, NCBI Gene and InterPro over the internet. The model
-picks a structure, asks a separate Python service to load it into PyMOL, and PyMOL
-ray-traces PNG images. A React front end streams the model's text and every tool call
-over Server-Sent Events (SSE), shows the raw coordinates in an interactive NGL/WebGL
-viewer, and files every database record it used into a "records" panel. Nothing is sent
-to a cloud AI provider: the language model runs on your machine, and the only outbound
-traffic is ordinary HTTPS to public scientific databases.
+BioStructure Agent is a web application backed by cloud inference. You type a question
+such as *"Show me the EGFR kinase domain bound to erlotinib."* A large language model on
+**Ollama Cloud** decides which biological databases to query. Ten small TypeScript
+functions ("tools") call UniProt, RCSB PDB, AlphaFold DB, NCBI Gene and InterPro over
+the internet. The model picks a structure (or builds one from a supplied sequence), asks
+a separate Python service to load it into PyMOL, and PyMOL ray-traces PNG images. A React
+front end streams the model's text and every tool call over Server-Sent Events (SSE),
+shows the raw coordinates in an interactive NGL/WebGL viewer, and files every database
+record it used into a "records" panel. The Next.js server sends prompts and tool schemas
+to `https://ollama.com/api` with a server-side bearer key; the browser never receives the
+key, and no local model or GPU is involved.
 
 ---
 
@@ -117,7 +120,7 @@ the other is a high-quality still.
 | **TypeScript** | JavaScript plus static types. Catches mistakes such as passing a string where a number is expected. |
 | **Tailwind CSS v4** | Utility-first CSS. Classes like `flex`, `border`, `px-3` become styles. |
 | **Node.js** | Runs the Next.js server and the agent/tool code. |
-| **Ollama** | Runs open-weight language models locally and exposes an HTTP API at port 11434. |
+| **Ollama Cloud** | Hosted inference API at `https://ollama.com/api`; the server authenticates with `OLLAMA_API_KEY`. |
 | **FastAPI** | Python web framework used by the PyMOL service. |
 | **PyMOL Open Source** | Headless molecular renderer; produces the PNG plates. |
 | **httpx** | Async HTTP client used by the Python service to download coordinates. |
@@ -125,18 +128,19 @@ the other is a high-quality still.
 
 ### 3.2 The network shape
 
-Three long-running processes:
+Two local processes plus one external HTTPS API:
 
 ```
-Ollama           127.0.0.1:11434   language model
-PyMOL service    127.0.0.1:8765    FastAPI + PyMOL
-Next.js web app  127.0.0.1:3000    UI + API route handlers
+Ollama Cloud      ollama.com/api     hosted language model (no local port or GPU)
+PyMOL service     127.0.0.1:8765     FastAPI + PyMOL
+Next.js web app   127.0.0.1:3000     UI + API route handlers
 ```
 
-The browser talks only to the Next.js app. Next.js talks to Ollama and to the PyMOL
+The browser talks only to the Next.js app. Next.js talks to Ollama Cloud and to the PyMOL
 service. The PyMOL service talks to the public structure databases when it needs
-coordinates. This is deliberate: the browser never needs to know where Ollama or PyMOL
-live, and CORS problems are avoided because all browser requests are same-origin.
+coordinates. This is deliberate: the browser never needs to know where PyMOL lives or see
+the Ollama Cloud key, and CORS problems are avoided because all browser requests are
+same-origin.
 
 ### 3.3 Why a separate Python service instead of doing everything in Node
 
@@ -176,11 +180,12 @@ This is why the code comment says renders are serialised.
 │  /api/models, /api/health    │   │  downloads + caches coordinates      │
 │  /api/render, /api/structure │   │  ray-traces PNGs                     │
 └──────────────┬───────────────┘   └──────────────────┬───────────────────┘
-               │ HTTP POST /api/chat                  │ HTTPS
+               │ HTTPS POST /api/chat                 │ HTTPS
+               │ (server-side OLLAMA_API_KEY)         │
                ▼                                      ▼
 ┌──────────────────────────────┐   ┌──────────────────────────────────────┐
-│ Ollama (local LLM)           │   │ RCSB PDB files, AlphaFold DB files   │
-│ tool-calling chat completion │   │ UniProt, NCBI, InterPro (via tools)  │
+│ Ollama Cloud API             │   │ RCSB PDB files, AlphaFold DB files   │
+│ /api/chat · /usage · /show   │   │ UniProt, NCBI, InterPro (via tools)  │
 └──────────────────────────────┘   └──────────────────────────────────────┘
 ```
 
@@ -208,10 +213,12 @@ This is the single most important flow in the project.
    `runAgent({ model, history, signal, emit })`.
 5. **`lib/agent.ts`** builds a message array: a long system prompt followed by the
    history. It then enters a loop of at most 7 rounds.
-6. Each round calls **`lib/ollama.ts` → `streamChat`**, which POSTs to Ollama's
-   `/api/chat` with the tools' JSON schemas and `stream: true`.
-7. Ollama streams newline-delimited JSON chunks back. The agent forwards text deltas to
-   the browser as `text` events and accumulates any `tool_calls`.
+6. Each round calls **`lib/llm.ts` → `streamChat`**, which dispatches to
+   `lib/ollama-cloud.ts` by default and POSTs to Ollama Cloud's `/api/chat` with the
+   tools' JSON schemas, `stream: true` and the server-side bearer key.
+7. Ollama Cloud streams newline-delimited JSON chunks back. The agent forwards text
+   deltas to the browser as `text` events and accumulates any `tool_calls`; malformed
+   tool arguments become a failed tool event so the model can recover.
 8. If the model produced no tool calls, it is finished: the agent emits `done` and
    returns.
 9. If it produced tool calls, the agent records them on the assistant message, then runs
@@ -256,7 +263,7 @@ A PowerShell launcher. It:
   `uvicorn server:app --host 127.0.0.1 --port 8765 --workers 1`;
 - waits 3 seconds, starts `npm run dev` in another window;
 - waits 8 seconds, opens `http://localhost:3000`;
-- reminds you that Ollama must already be running.
+- warns if `web\.env.local` is missing; that file holds the Ollama Cloud settings.
 
 `--workers 1` is mandatory because of PyMOL's global state.
 
@@ -509,12 +516,17 @@ incremental build cache. Strict mode is why the code annotates types carefully.
 
 Server-side configuration:
 
-- `OLLAMA_URL=http://127.0.0.1:11434`
-- `OLLAMA_MODEL=qwen3.5:4b`
+- `LLM_PROVIDER=ollama-cloud`
+- `OLLAMA_API_KEY=<your Ollama Cloud key>`
+- `OLLAMA_MODEL=<a tool-capable Ollama Cloud model>`
+- `OLLAMA_BASE_URL=https://ollama.com/api`
+- `OLLAMA_THINK=false`
+- `OLLAMA_REQUEST_TIMEOUT_MS=120000`
 - `PYMOL_URL=http://127.0.0.1:8765`
 
 Because these are not prefixed with `NEXT_PUBLIC_`, they are read only on the server.
-The browser never sees them.
+The browser never sees them. `OLLAMA_API_KEY` must stay secret and never be committed.
+Optional legacy OpenAI-compatible variables are used only when `LLM_PROVIDER=openai` is set.
 
 #### `eslint.config.mjs`
 
@@ -583,15 +595,22 @@ The SSE endpoint.
 
 #### `app/api/models/route.ts`
 
-Calls `listModels()` and returns `{ models, defaultModel }`. On failure it returns a
-200 with an empty list and an `error` string, so the page still loads and can show a
-toast instead of crashing.
+Calls `listModels()` and returns `{ models, defaultModel, provider }`. For Ollama Cloud it
+validates the key through read-only `/api/usage`, then probes only the configured
+`OLLAMA_MODEL` with `/api/show` and returns it with `supportsTools`. On failure it returns
+a 200 with an empty list and an `error` string, so the page still loads and can show a
+toast instead of crashing. The route awaits `connection()` so no cloud calls happen during
+build prerendering.
 
 #### `app/api/health/route.ts`
 
-Runs two checks in parallel with 2.5-second timeouts: Ollama `/api/tags` and PyMOL
-`/health`. It extracts the PyMOL version from the response and returns
-`{ ollama, pymol, ready }`. The top bar polls this every 25 seconds.
+Checks the LLM and PyMOL with bounded timeouts. For Ollama Cloud it validates the key via
+authenticated `/api/usage`, checks `OLLAMA_MODEL` availability and tool capability via
+`/api/show`, and for PyMOL it calls `/health` and extracts the version. It returns
+`{ llm, pymol, ready }`, and the top bar polls it every 25 seconds. The route awaits
+`connection()` so it runs at request time, not during static generation. It cannot detect
+exhausted inference credits without a billable chat request; `/api/chat` reports HTTP 402
+clearly. The legacy OpenAI provider keeps an equivalent LLM health check.
 
 #### `app/api/render/route.ts`
 
@@ -627,28 +646,36 @@ The shared vocabulary. Important types:
 TypeScript's discriminated unions mean the compiler forces you to handle each artifact
 kind correctly.
 
-#### `lib/ollama.ts`
+#### `lib/ollama-cloud.ts` and `lib/llm.ts`
 
-The local-model client.
+The native Ollama Cloud client and provider facade.
 
-- `OLLAMA_URL`, `DEFAULT_MODEL`, `PYMOL_URL` are read from the environment with sensible
-  fallbacks.
-- Interfaces describe Ollama's message and chunk shapes.
-- `normalizeToolCalls` accepts arguments as either an object or a JSON string and always
-  returns an object. Small models sometimes emit strings; this makes the rest of the
-  code simpler.
-- `supportsThinking(model)` probes `/api/show` once per model and caches whether the
-  model advertises the `thinking` capability. This avoids paying for slow reasoning on
-  models that do not support it.
-- `streamChat` POSTs to `/api/chat` with `stream: true`, `keep_alive: "30m"` (keep the
-  model loaded for 30 minutes), `tools`, and options (`temperature: 0.15`, `top_p: 0.9`,
-  `num_ctx: 16384`). Low temperature makes tool selection more deterministic.
-- It reads the response body, decodes bytes, splits on newlines, parses each JSON line,
-  throws on an `error` field, and yields chunks. A trailing partial line is parsed after
-  EOF.
-- `listModels` calls `/api/tags`, then probes each model's capabilities with `/api/show`
-  in parallel, flags `supportsTools`, sorts tool-capable models first, and chooses the
-  configured default or the first sensible tool-capable non-cloud model.
+- `OLLAMA_API_KEY`, `OLLAMA_MODEL`, `OLLAMA_BASE_URL`, `OLLAMA_THINK` and
+  `OLLAMA_REQUEST_TIMEOUT_MS` come from server-side `lib/config.ts`. Local provider names
+  are no longer supported and fall through to Ollama Cloud.
+- Interfaces describe Ollama's message, stream chunk, show and tool-call shapes.
+- `normalizeToolCalls` accepts arguments as either an object or a JSON string and returns
+  normalized calls; invalid JSON is flagged with `argumentError` and returned to the model
+  as a failed tool step so it can recover.
+- `supportsThinking(model)` probes `/api/show` once per model and caches whether the model
+  advertises the `thinking` capability; when supported, `think` defaults to
+  `OLLAMA_THINK` (`false`), avoiding slow reasoning unless requested.
+- `streamChat` POSTs to `/chat` with `stream: true`, `tools`, and options
+  (`temperature: 0.15`, `top_p: 0.9`). It decodes the body incrementally, parses NDJSON
+  lines, accumulates streamed tool calls (including chunked string arguments), detects
+  malformed or empty streams, and yields text/thinking/tool chunks.
+- Requests use timeouts and two bounded retries with exponential backoff and
+  `Retry-After` only for transient 429/5xx/network failures. Auth, balance/quota, model
+  errors, malformed responses and invalid requests are not retried.
+- Errors map to safe messages for missing config, invalid credentials, unavailable models,
+  rate/quota limits, HTTP 402 insufficient credits, timeouts, network failures and
+  malformed JSON/NDJSON. Logs contain operation/model/status only; the key and prompt text
+  are never logged.
+- `listModels` validates the key through `/usage` and probes only the configured
+  `OLLAMA_MODEL` through `/show`, returning one model with `supportsTools`; switching
+  models is done with `OLLAMA_MODEL`, not a per-request cloud fan-out.
+- `lib/llm.ts` dispatches to Ollama Cloud by default and retains `lib/openai.ts` only as an
+  optional explicitly configured non-local compatibility fallback.
 
 #### `lib/agent.ts`
 
@@ -705,15 +732,15 @@ Shared plumbing for tools:
 
 The registry:
 
-- imports all nine tools and exports `TOOLS`;
+- imports all ten tools and exports `TOOLS`;
 - builds `TOOL_MAP` for name → implementation lookup;
-- builds `TOOL_SCHEMAS` in the exact JSON-Schema shape Ollama expects for function
+- builds `TOOL_SCHEMAS` in the exact JSON-Schema shape Ollama Cloud expects for function
   calling;
 - `toolTitle(name, args)` produces the short human labels used in the procedure log
   ("Searching UniProt · EGFR kinase", "Loading 3D view · pdb:1M17", etc.).
 
-Nine tools, five databases: the database tools come in search/get pairs, plus the two
-structure tools.
+Ten tools, five databases: the database tools come in search/get pairs, plus structure
+viewing, PyMOL rendering and sequence-based structure building.
 
 #### `lib/tools/uniprot.ts`
 
@@ -890,9 +917,9 @@ durations as milliseconds below one second and seconds above. `ReactMarkdown` wi
 
 #### `TopBar.tsx`
 
-- The dark top rule, the "seal" logo, wordmark and "LOCAL" stamp.
-- Two status lamps (Ollama, PyMOL) that are hidden below the medium breakpoint. `health
-  === null` means "checking", otherwise green/red.
+- The dark top rule, the "seal" logo, wordmark and "Cloud" stamp.
+- Two status lamps (`Ollama Cloud` / provider label, PyMOL) that are hidden below the
+  medium breakpoint. `health === null` means "checking", otherwise green/red.
 - The model `<select>`, populated from `/api/models`. If the saved model is not in the
   list it is still shown. Models without tool support get "(no tools)" and an amber LED.
 - The "New query" button (icon-only on mobile).
@@ -1040,7 +1067,7 @@ This project implements that loop manually. Simplified pseudocode:
 messages = [system, ...history]
 for (round = 0; round < 7; round++) {
   let calls = []
-  for await (chunk of ollamaChat(messages, tools)) {
+  for await (chunk of streamChat(messages, tools)) {  // lib/llm.ts -> Ollama Cloud
     emit text deltas
     if (chunk.tool_calls) calls = chunk.tool_calls
   }
@@ -1063,7 +1090,8 @@ Guard rails:
   identical call is refused with a message that tells the model what the previous result
   was and to try something else.
 - **Per-tool errors.** A failure does not abort the turn; it becomes a tool message the
-  model can reason about. Only an outer failure (Ollama unreachable) aborts.
+  model can reason about. Only an outer failure (Ollama Cloud unreachable or
+  misconfigured, or abort) aborts.
 - **Truncation.** Tool results are capped at 12,000 characters to protect the context
   window.
 - **Abort signals.** The browser's stop button aborts the fetch; the route's
@@ -1129,9 +1157,10 @@ hand. There are two interpretations, and both are covered:
 - **Node.js 20+** (the project was tested on 24).
 - **uv** (Python package/venv manager) and **Python 3.12**. PyMOL wheels are not
   available for 3.13.
-- **Ollama** installed and running, with a tool-capable model. The default is
-  `qwen3.5:4b`.
-- Internet access for the scientific databases.
+- An **Ollama Cloud API key** and usage credits or an active plan.
+- A **tool-capable cloud model** configured with `OLLAMA_MODEL` (not hardcoded).
+- Internet access for Ollama Cloud and the scientific databases. No GPU, local Ollama
+  daemon or model file is required.
 
 #### Install
 
@@ -1146,20 +1175,21 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 # Web app
 cd ..\..\web
 npm install
+Copy-Item .env.example .env.local
 ```
+
+Fill in `web\.env.local` with `OLLAMA_API_KEY`, `OLLAMA_MODEL`,
+`OLLAMA_BASE_URL=https://ollama.com/api`, `LLM_PROVIDER=ollama-cloud` and
+`PYMOL_URL=http://127.0.0.1:8765`.
 
 #### Start everything
 
 ```powershell
-# Terminal 1 (if Ollama is not already a service)
-ollama serve
-ollama pull qwen3.5:4b
-
-# Terminal 2, from the repo root
+# From the repo root
 .\start.ps1
 ```
 
-`start.ps1` opens two more windows (PyMOL service and Next.js) and then the browser. If
+`start.ps1` opens two windows (PyMOL service and Next.js) and then the browser. If
 you prefer manual control:
 
 ```powershell
@@ -1179,10 +1209,14 @@ Open `http://localhost:3000`.
 ```powershell
 curl.exe http://127.0.0.1:8765/health
 curl.exe http://127.0.0.1:3000/api/health
+node --env-file=web\.env.local scripts\test-ollama-cloud.mjs
 ```
 
 Expected: PyMOL reports `{"status":"ok",...}` and the web health endpoint reports both
-`ollama.ok` and `pymol.ok` as true. In the UI, both lamps in the top bar are green.
+`llm.ok` and `pymol.ok` as true. In the UI, both lamps in the top bar are green. The smoke
+test additionally checks `/usage`, `/tags`, the model's `/show` capabilities and a minimal
+`/chat`; HTTP 402 means the account has no inference credits/active plan and is reported as
+blocked, not passed. `/api/health` cannot detect zero credits without a billable chat call.
 
 #### Stop
 
@@ -1263,7 +1297,7 @@ Take the IDs and call `esummary.fcgi?db=gene&retmode=json&id=...`.
 curl.exe "https://www.ebi.ac.uk/interpro/api/entry/all/protein/uniprot/P00533/?page_size=10"
 ```
 
-At this point you have done exactly what the nine tools do. The only thing left is
+At this point you have done exactly what the ten tools do. The only thing left is
 rendering and presentation.
 
 ### 10.3 Rendering by hand with PyMOL
@@ -1343,9 +1377,10 @@ temporary button. Print the result. Once that works, add PDB, AlphaFold, NCBI an
 InterPro the same way.
 
 **Checkpoint 6 — the agent loop.**
-Only now add Ollama. Start with a single round: send the system prompt, user message and
-tool schemas; print whatever comes back. Then implement the loop: execute calls, append
-tool messages, repeat. Add the round cap and duplicate guard immediately.
+Only now add the Ollama Cloud client. Start with a single round: send the system prompt,
+user message and tool schemas to `${OLLAMA_BASE_URL}/chat` with the bearer key; print
+whatever comes back. Then implement the loop: execute calls, append tool messages, repeat.
+Add the round cap and duplicate guard immediately.
 
 **Checkpoint 7 — streaming.**
 Wrap the loop in a `ReadableStream` and emit newline-delimited events. On the client,
@@ -1359,16 +1394,20 @@ lamps, toasts, responsive layout and the lab styling.
 If you have no LLM at all, you can still build a useful deterministic app: replace the
 agent with a form and a small rules engine (for example, a text field for a UniProt
 accession, a button to fetch linked PDBs, a dropdown of structures, and a Render button).
-The nine tools already contain all the necessary logic; the model is only the decision
+The ten tools already contain all the necessary logic; the model is only the decision
 maker.
 
 ### 10.5 Debugging checklist
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| Top bar lamps red | Ollama or PyMOL not running | `ollama serve`; start uvicorn; check `/api/health`. |
-| "detecting…" model forever | Ollama unreachable or no models | `ollama list`; `ollama pull qwen3.5:4b`. |
-| Model answers but never calls tools | Model lacks tool support | Pick a model with the green LED; read `/api/models`. |
+| Top bar lamps red | Ollama Cloud or PyMOL not ready | Check `/api/health`: set `OLLAMA_API_KEY`/`OLLAMA_MODEL` or fix `PYMOL_URL`. |
+| Health says authentication failed | Key invalid or missing | Replace `OLLAMA_API_KEY` in `web\.env.local`; restart Next.js. |
+| Health says model unavailable | Wrong model name | Verify `OLLAMA_MODEL` via `/api/tags`; restart Next.js. |
+| Health says tool calling not advertised | Model lacks tools | Pick a tool-capable model; read `/api/models`. |
+| Chat error HTTP 402 | Account has no credits/plan | Add Ollama Cloud usage credits or activate a plan. |
+| Chat error HTTP 429 | Rate/usage limit | Wait for it to reset or check the Ollama Cloud plan. |
+| Chat timeout or network error | Outbound HTTPS blocked or slow model | Check connectivity to `ollama.com`; raise `OLLAMA_REQUEST_TIMEOUT_MS`. |
 | `structure` service 500 | Bad PDB ID, download failure, PyMOL crash | Check the uvicorn terminal; test `/info/pdb:4HJO` directly. |
 | Viewer blank/1×1 | Canvas mounted while hidden | The `ResizeObserver` handles this; check browser console and WebGL support. |
 | Render slow | First load, ray tracing, large structure, single worker | Wait; reduce width/height; use front view instead of quad. |
@@ -1382,7 +1421,10 @@ maker.
 - `cd web; npm run build; npm start` serves the optimised app.
 - Run uvicorn without `--reload`, still with `--workers 1`.
 - Keep both services bound to `127.0.0.1` unless you add authentication and HTTPS.
-- The PyMOL service has permissive CORS; do not expose it publicly as-is.
+- Set the Ollama Cloud variables on the server; never expose `OLLAMA_API_KEY` to the
+  browser or commit it. A Render Blueprint is ready in `render.yaml`.
+- The PyMOL service uses `PYMOL_TOKEN` on Render and permissive CORS by default; do not
+  expose it publicly without a token/auth.
 - Coordinate and render caches can grow; schedule cleanup.
 - For multi-user use, PyMOL's single worker is a bottleneck; you would run a pool of
   service processes behind a queue.
@@ -1399,8 +1441,8 @@ maker.
 | **Tailwind CSS** | Rapid, consistent styling; the custom `@theme` tokens keep the lab palette coherent. |
 | **Server-Sent Events** | The chat is one-way server→client streaming over ordinary HTTP. SSE needs no separate WebSocket server and works with `fetch`. |
 | **Server-side proxy routes** | Hide service URLs, avoid CORS, validate input, apply timeouts, and keep one origin for the browser. |
-| **Ollama** | Local inference, no API keys or per-token cost, privacy. Tool calling is supported by modern open models. |
-| **A small 4B model by default** | Fits modest GPUs; larger models improve tool selection if hardware allows. |
+| **Ollama Cloud** | Hosted native Ollama API with tool calling; removes local GPU/weights/model runtime while keeping the native protocol. |
+| **Configurable `OLLAMA_MODEL`** | Keeps the model a deployment choice; capability checks via `/show` ensure tool support. |
 | **FastAPI** | Async HTTP, automatic validation via Pydantic, easy static file serving, and a clean OpenAPI surface. |
 | **PyMOL** | Best-in-class ray-traced molecular rendering; Python API is scriptable. |
 | **NGL** | Real-time WebGL viewing in the browser with no plugin. |
@@ -1415,9 +1457,10 @@ maker.
 
 These are real behaviours of the current code, not hypotheticals.
 
-1. **The default model is slow on CPU.** A turn can take 1–2 minutes because the final
-   prose generation is lengthy. The UI streams, so it feels alive, but HALT stays visible
-   until `done`.
+1. **Cloud latency and account credits.** A multi-step turn can take a while on a large
+   reasoning model; the UI streams so it feels alive, but HALT stays visible until `done`.
+   Ollama Cloud also requires usage credits or an active plan: metadata checks can pass
+   while `/api/chat` returns HTTP 402, which the app surfaces as a clear error.
 2. **UniProt ranking.** `search_proteins` requests `size=N` without an explicit sort.
    UniProt's default relevance can return surprising entries for broad queries; the
    tool relies on the query and `reviewed:true` to narrow results.
@@ -1436,8 +1479,9 @@ These are real behaviours of the current code, not hypotheticals.
    `ext: "pdb"`. A CIF fallback may therefore fail to parse in the viewer.
 7. **Single render worker.** Two users rendering at once queue behind each other. A quad
    render of a medium protein takes roughly 5 seconds; larger structures take longer.
-8. **No authentication.** The app is designed for `localhost`. The PyMOL service allows
-   all origins. Do not expose it to the internet without adding auth and TLS.
+8. **No authentication.** The app has no login. The PyMOL service allows all origins by
+   default and supports a shared `PYMOL_TOKEN`; do not expose it to the internet without
+   auth, token protection and TLS.
 9. **Prompt injection from database text.** Tool output is data, but a malicious record
    could contain instructions. The tools are read-only and the system prompt is strict,
    but no formal sanitisation exists.
@@ -1492,8 +1536,8 @@ These are real behaviours of the current code, not hypotheticals.
 | Add a render endpoint field | `RenderRequest` in `server.py` and the payload in `structure.ts` |
 | Change colours/fonts/layout | `web/app/globals.css`, `layout.tsx`, components |
 | Change the SSE protocol | `web/lib/types.ts`, `app/api/chat/route.ts`, `Workspace.tsx` |
-| Change model defaults | `web/.env.local`, `web/lib/ollama.ts` |
+| Change model defaults | `web/.env.local` (`OLLAMA_MODEL`), `web/lib/config.ts`, `web/lib/ollama-cloud.ts` |
 | Change startup behaviour | `start.ps1` |
 
-This is the whole system: two runtimes, three processes, nine tools, one model loop, and
-a set of panels that turn tool output into a laboratory notebook.
+This is the whole system: two local runtimes, Ollama Cloud inference, ten tools, one model
+loop, and a set of panels that turn tool output into a laboratory notebook.

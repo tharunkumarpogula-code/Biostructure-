@@ -8,8 +8,5 @@ services/pymol/cache/
 services/pymol/renders/
 .env.local
 *.log
+*.gguf
 .DS_Store
-models/*.gguf
-models/*.bin
-models/*.safetensors
-.codespace-pymol-token

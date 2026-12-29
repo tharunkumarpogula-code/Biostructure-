@@ -1,6 +1,9 @@
+import { connection } from "next/server";
 import { DEFAULT_MODEL, LLM_PROVIDER, listModels } from "@/lib/llm";
 
 export async function GET() {
+  // Model availability depends on the live Ollama Cloud account.
+  await connection();
   try {
     const { models, defaultModel } = await listModels();
     return Response.json({ models, defaultModel, provider: LLM_PROVIDER });

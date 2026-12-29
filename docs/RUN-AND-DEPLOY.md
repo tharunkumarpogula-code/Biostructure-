@@ -1,35 +1,30 @@
 # Running and Deploying BioStructure Agent
 
-This guide covers two things:
+BioStructure has two runtime pieces on your side:
 
-1. **Running it on your own machine** (the normal way, completely free).
-2. **Putting it online for free**, with the trade-offs of each option.
+1. the **Next.js** app (UI, API routes, agent, scientific tools);
+2. the **PyMOL** service (FastAPI + `pymol-open-source`, headless rendering).
 
-The app is not a normal static website. It needs three things running at the same time:
-an LLM, a Python/PyMOL render service, and the Next.js web app. By default the LLM is an
-open-source GGUF file loaded **inside the Next.js server** with `node-llama-cpp`, so no
-separate model service is required. That shape determines which hosts can run it.
-
-> **Current cloud path:** the Render demo uses OpenRouter (an OpenAI-compatible LLM)
-> plus a Dockerized PyMOL service. See
-> [`RENDER-CLOUD-DEMO.md`](RENDER-CLOUD-DEMO.md) for the exact steps. The options below
-> remain useful background and local fallbacks.
+LLM inference is **not** run locally. The agent calls the official **Ollama Cloud API** at
+`https://ollama.com/api` using a server-side bearer key. No local Ollama daemon, GPU, model
+download or `node-llama-cpp` binary is required.
 
 ---
 
-## 1. Run it locally (recommended)
+## 1. Run it locally
 
 ### 1.1 What you need
 
 - Windows, macOS or Linux.
 - **Node.js 20+** (tested on 24).
 - **Python 3.12** plus **uv** (PyMOL has no 3.13 wheels).
-- About **6 GB free RAM** for the default 4B embedded model, plus disk for the GGUF.
-- Internet access for the scientific databases.
-- Optional: Ollama if you prefer Ollama mode; it is not required by embedded mode.
-- Optional: an NVIDIA/AMD GPU for faster model inference. CPU works but is slow.
+- An **Ollama Cloud API key** from <https://ollama.com/settings/keys>.
+- **Ollama Cloud usage credits or an active plan.** Without them, metadata and `/api/usage` work
+  but `/api/chat` returns HTTP 402.
+- A **tool-capable Ollama Cloud model** name set in `OLLAMA_MODEL`.
+- Internet access for Ollama Cloud, the scientific databases and coordinate hosts.
 
-### 1.2 First-time install (PowerShell, Windows)
+### 1.2 First-time install
 
 ```powershell
 # From the repository root
@@ -39,35 +34,48 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 
 cd ..\..\web
 npm install
-
-cd ..
-.\scripts\setup-embedded-model.ps1
+Copy-Item .env.example .env.local
 ```
 
-The setup script copies `qwen3.5-4b.gguf` into `models/` from the local Ollama store if it is
-available. The weights are gitignored. You can also pass `-SourceFile` with any compatible GGUF.
+Edit `web\.env.local`:
 
-### 1.3 Prepare the model
+```dotenv
+LLM_PROVIDER=ollama-cloud
+OLLAMA_API_KEY=<your Ollama Cloud key>
+OLLAMA_MODEL=<tool-capable cloud model, e.g. gpt-oss:120b>
+OLLAMA_BASE_URL=https://ollama.com/api
+OLLAMA_THINK=false
+OLLAMA_REQUEST_TIMEOUT_MS=120000
+PYMOL_URL=http://127.0.0.1:8765
+```
 
-Embedded mode is the default. `setup-embedded-model.ps1` writes `LLM_PROVIDER=embedded`,
-`EMBEDDED_MODEL_PATH` and `EMBEDDED_MODEL_NAME` to `web\.env.local`. There is no Ollama service
-to start.
+The key is server-side only and is never sent to the browser. Do not commit `.env.local`.
 
-If you prefer Ollama, run `.\scripts\ensure-local-model.ps1` instead. It starts Ollama, pulls
-`qwen3.5:4b` if needed, and switches `LLM_PROVIDER` to `ollama`.
+To see the models available to your account and inspect a model's capabilities:
 
-### 1.4 Start the app
+```powershell
+$headers = @{ Authorization = "Bearer $env:OLLAMA_API_KEY" }
+Invoke-RestMethod -Uri "https://ollama.com/api/tags" -Headers $headers
+
+Invoke-RestMethod -Uri "https://ollama.com/api/show" -Method Post `
+  -Headers $headers -ContentType "application/json" `
+  -Body (@{ model = "gpt-oss:120b" } | ConvertTo-Json)
+```
+
+Pick a model whose `capabilities` include `tools`. `OLLAMA_MODEL` is intentionally configurable; the
+code does not hardcode a model.
+
+### 1.3 Start
 
 ```powershell
 # From the repository root
 .\start.ps1
 ```
 
-The script opens two terminals (PyMOL on `:8765`, Next.js on `:3000`) and then the
-browser. It also checks the model: embedded mode verifies the GGUF, Ollama mode starts Ollama
-and pulls the model if needed.
+The script opens two terminals (PyMOL on `:8765`, Next.js on `:3000`) and then the browser. It warns
+if `web\.env.local` is missing.
 
-If you prefer manual terminals:
+Manual alternative:
 
 ```powershell
 # Terminal A
@@ -79,283 +87,188 @@ cd web
 npm run dev
 ```
 
-Open <http://localhost:3000>. The first embedded chat loads the model into RAM; later requests
-reuse it.
+Open <http://localhost:3000>. The first request goes to Ollama Cloud, not a local model.
 
-### 1.5 Verify
+### 1.4 Verify
 
 ```powershell
 curl.exe http://127.0.0.1:8765/health
 curl.exe http://127.0.0.1:3000/api/health
+curl.exe http://127.0.0.1:3000/api/models
 ```
 
-In the app, both lamps in the header should be green. If port 3000 is already used,
-Next.js picks 3001 or asks; use the URL printed in its terminal.
+`/api/health` checks:
 
-### 1.6 Stop
+- `llm`: Ollama Cloud key accepted by the read-only `/api/usage` endpoint, and `OLLAMA_MODEL`
+  available via `/api/show`;
+- `pymol`: the render service `/health` responds.
+
+The LLM lamp cannot detect an exhausted credit balance without making a billable chat request. Send a
+test chat or run `scripts\test-ollama-cloud.mjs`; HTTP 402 is surfaced as a clear account/credits
+error.
+
+```powershell
+# Full cloud smoke test (key, model, tags, minimal inference)
+node --env-file=web\.env.local scripts\test-ollama-cloud.mjs
+
+# Also exercise the running app endpoints
+$env:APP_URL = "http://127.0.0.1:3000"
+node --env-file=web\.env.local scripts\test-ollama-cloud.mjs
+```
+
+The script exits `0` when every check passes, `1` on a failure, and `2` when a check is skipped or
+blocked by account credits/rate limits. It never prints the API key.
+
+### 1.5 Stop
 
 Press `Ctrl+C` in each terminal, or close the windows. The services are independent.
 
-### 1.7 Common startup problems
+### 1.6 Common problems
 
 | Problem | Fix |
 | --- | --- |
 | `Python venv missing` | Re-run the `uv venv` / `uv pip install` steps with Python 3.12. |
 | `pymol` import fails | You are probably on Python 3.13; recreate the venv with 3.12. |
-| Header lamps red | Check the two health URLs; in Ollama mode also start Ollama. |
-| Health says model file not found | Run `.\scripts\setup-embedded-model.ps1`; check `EMBEDDED_MODEL_PATH`. |
-| Model list says "detecting…" | Check `/api/health`; in embedded mode verify the GGUF file exists. |
+| Health says `OLLAMA_API_KEY is not set` | Set `OLLAMA_API_KEY` in `web\.env.local`, then restart Next.js. |
+| Health says `authentication failed` | The key is missing, revoked or wrong. Create/rotate it in Ollama Cloud settings. |
+| Health says model unavailable | Check the exact `OLLAMA_MODEL` name with `/api/tags`; model names are case/punctuation sensitive. |
+| Health says `tool calling not advertised` | Pick a model whose `/api/show` capabilities include `tools`. |
+| Chat error mentions HTTP 402 / credits | Add usage credits or activate an Ollama Cloud plan. Metadata checks still pass with zero credits. |
+| Chat error mentions HTTP 429 | Wait for the rate/usage window to reset or check your Ollama Cloud plan. |
+| Timeout / network error | Check outbound HTTPS access to `ollama.com`; raise `OLLAMA_REQUEST_TIMEOUT_MS` if needed. |
+| PyMOL lamp red | Start uvicorn on port 8765 or fix `PYMOL_URL`. |
+| Render says Unauthorized on Render | The Next.js and PyMOL `PYMOL_TOKEN` values differ. Set the same value on both services. |
 | Port already in use | `netstat -ano | findstr :3000` (or `:8765`) and stop the PID. |
 | Browser viewer blank | Check WebGL support and the browser console; try Chrome/Edge. |
-| First answer takes 1–2 minutes | Normal: the 4B model must load, then CPU inference runs. A GPU or a smaller model helps. |
 
-### 1.8 Production mode locally
+### 1.7 Production mode locally
 
 ```powershell
 cd web
 npm run build
-npm start
+npm run start -- -p 3000
 ```
 
-Keep the PyMOL service running with `--workers 1` and no `--reload`.
+Keep PyMOL running with `--workers 1` and no `--reload`.
 
----
+### 1.8 Lint and build checks
 
-## 2. What "deploy" actually requires
-
-| Component | Can it run on a normal free web host? | Why |
-| --- | --- | --- |
-| Next.js UI + API routes | Yes, mostly | Node serverless/container. Needs long request support for SSE. |
-| PyMOL service | No on most PaaS | Needs Python + PyMOL + OpenGL/Xvfb; memory and startup limits. |
-| Embedded 4B model | No on most free PaaS | Needs several GB of RAM; Render free is 512 MB. |
-| Ollama + 4B model | No on most free PaaS | Needs several GB of RAM/disk and sustained CPU/GPU. |
-
-So a full free deployment means either:
-
-- keep the heavy parts on a machine you control (your PC or a free VM), or
-- split the app: UI on one host, PyMOL on another, LLM via a hosted API.
-
----
-
-## 3. Option A — Keep it local, share with a free tunnel (easiest)
-
-Best for a demo or a collaborator. Your machine does all the work; the internet only
-gets a temporary HTTPS URL.
-
-1. Start Ollama, PyMOL and Next.js as in section 1.
-2. Install Cloudflare Tunnel:
-
-   ```powershell
-   winget install --id Cloudflare.cloudflared
-   ```
-
-3. In a new terminal:
-
-   ```powershell
-   cloudflared tunnel --url http://localhost:3000
-   ```
-
-4. Cloudflare prints a URL such as `https://random-words.trycloudflare.com`. Share it.
-
-**Pros:** free, no code changes, full functionality, works today.
-**Cons:** your PC must stay on; quick tunnels are temporary; the URL changes each run.
-**Security:** the app has no login. Anyone with the URL can use your model and PyMOL and
-consume your CPU/GPU. Stop the tunnel when finished, or put Cloudflare Access (free tier)
-in front of it.
-
-For a stable hostname, create a named Cloudflare Tunnel and attach a domain. Cloudflare's
-free plan covers DNS and TLS.
-
----
-
-## 4. Option B — Vercel + Hugging Face Space + hosted LLM
-
-Split the three pieces across free tiers.
-
-### 4.1 PyMOL service on Hugging Face Spaces (Docker, free CPU)
-
-Hugging Face Spaces can run a Docker container with Python and PyMOL. Create a **Docker**
-Space and use a `Dockerfile` like:
-
-```dockerfile
-FROM python:3.12-slim-bookworm
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    xvfb xauth \
-    libgl1 libglib2.0-0 libxrender1 libxext6 libsm6 libice6 \
-    libfontconfig1 libfreetype6 \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py .
-
-ENV PORT=7860
-EXPOSE 7860
-CMD ["sh", "-c", "xvfb-run -a uvicorn server:app --host 0.0.0.0 --port 7860 --workers 1"]
+```powershell
+cd web
+npm run lint
+npm run build
 ```
 
-Upload `services/pymol/requirements.txt` and `services/pymol/server.py`. Spaces require
-the app to listen on port **7860** and bind `0.0.0.0`. The public URL looks like
-`https://<user>-<space>.hf.space`; rendered images are then at
-`https://<user>-<space>.hf.space/renders/<file>.png`.
+---
 
-Notes:
+## 2. What deployment requires
 
-- The free CPU tier is typically 2 vCPU and 16 GB RAM, with cold starts and sleep after
-  inactivity. Check the current limits.
-- The cache and renders directories are ephemeral; they reset when the Space restarts.
-- PyMOL rendering is CPU-bound; a quad view may take several seconds.
+| Component | Hosting requirement |
+| --- | --- |
+| Next.js UI + API routes | Node host with long-lived HTTP/SSE support. No GPU or large RAM. |
+| PyMOL service | Python + PyMOL + OpenGL/Xvfb; a Docker service is the simplest path. |
+| Ollama Cloud inference | Outbound HTTPS to `https://ollama.com/api`; no local model runtime. |
 
-### 4.2 Next.js on Vercel (Hobby, free)
-
-1. Push the repository to GitHub.
-2. Import it in Vercel.
-3. Set **Root Directory** to `web`.
-4. Add environment variables:
-
-   ```
-   LLM_PROVIDER=openai
-   LLM_BASE_URL=https://openrouter.ai/api/v1
-   LLM_API_KEY=sk-or-v1-...
-   LLM_MODEL=openai/gpt-oss-120b
-   PYMOL_URL=https://<user>-<space>.hf.space
-   ```
-
-5. Deploy. Vercel builds and serves the UI and the `/api/*` routes.
-
-Important limits:
-
-- **Function duration.** The chat route sets `maxDuration = 300`, but the Hobby plan may
-  clamp it well below that (currently around 60 s, depending on plan/region). A slow 4B
-  model can exceed that. Lower the turn time, use a faster hosted model, or use a
-  container host instead of serverless.
-- **Render timeout.** `/api/render` allows 240 s; the same serverless limit applies.
-- **Rewrites.** `next.config.ts` reads `PYMOL_URL` when the app is built, so set the
-  variable before deploying and redeploy after changing it.
-- **No persistent disk.** Do not rely on local files for state.
-
-### 4.3 The LLM
-
-The code supports three providers (`LLM_PROVIDER`):
-
-1. **Embedded** (`embedded`) — a GGUF file loaded by the Next.js server. Best locally; too large
-   for free cloud web services.
-2. **Ollama** (`ollama`) — a local or tunneled Ollama server via `OLLAMA_URL`.
-3. **OpenAI-compatible** (`openai`) — OpenRouter, Groq, Google AI Studio, Ollama Cloud, etc.
-   Set `LLM_BASE_URL`, `LLM_API_KEY` and a tool-capable `LLM_MODEL`. The cloud demo uses
-   OpenRouter with `openai/gpt-oss-120b`.
-
-For a free public demo, use option 3. A model without tool calling cannot drive the app.
-
-### 4.4 Summary of Option B
-
-- UI: free and reliable on Vercel.
-- Render service: free but slow/cold-starting on HF Spaces.
-- LLM: the hard part; either pay for a hosted model, use a free API with an adapter, or
-  tunnel to your own machine.
-- Chat turns may hit serverless time limits.
+Render is the prepared deployment target. An alternative split (Vercel for Next.js + a Hugging Face
+Docker Space for PyMOL) is possible if you set the same Ollama Cloud variables and `PYMOL_URL`.
 
 ---
 
-## 5. Option C — Oracle Cloud Always Free VM (full stack, always on)
+## 3. Render (recommended)
 
-This is the most complete free option if you are willing to administer a Linux server.
+The repository contains `render.yaml` with both services and a shared generated `PYMOL_TOKEN`.
+See [RENDER-CLOUD-DEMO.md](RENDER-CLOUD-DEMO.md) for click-by-click Blueprint and manual steps.
 
-1. Create an **Always Free** Ampere A1 instance (typically up to 4 OCPU / 24 GB RAM,
-   subject to regional capacity) with Ubuntu.
-2. Open only ports 80/443 in the security list. Keep 3000, 8765 and 11434 private.
-3. Install Node 20, Python 3.12 and uv. For embedded mode, copy a GGUF into `models/`; for Ollama
-   mode, install Ollama and pull `qwen3.5:4b`.
-4. Install PyMOL. On ARM, use conda-forge (`pymol-open-source`) or build it; x86 wheels
-   are not enough. This is the main technical hurdle.
-5. Clone the repository, install the web dependencies, and set `.env.local` with
-   `LLM_PROVIDER=embedded` and `EMBEDDED_MODEL_PATH=../models/qwen3.5-4b.gguf`, or use
-   `LLM_PROVIDER=ollama` with `OLLAMA_URL=http://127.0.0.1:11434`. Set
-   `PYMOL_URL=http://127.0.0.1:8765` in either case.
-6. Run the three processes under systemd (or Docker Compose) so they restart on boot.
-7. Put Caddy or Nginx in front of the Next.js app and enable TLS (Let's Encrypt).
-8. Add authentication (Caddy `basic_auth`, Cloudflare Access, or an auth proxy). The app
-   itself has no login.
+Required Next.js service variables on Render:
 
-**Pros:** genuinely free, always on, full functionality, persistent disk.
-**Cons:** server administration; ARM/PyMOL build; free capacity can be unavailable;
-requires card verification; no managed support.
-
----
-
-## 6. Option D — GitHub Codespaces (temporary cloud run)
-
-Good for testing the app in a cloud environment without deploying it permanently.
-
-1. Open the repository in a Codespace (2-core free tier; monthly core-hour quota applies).
-2. Install Python 3.12/uv, the Python requirements, Node dependencies, and Ollama.
-3. Pull a small model and start all three services.
-4. Make port 3000 public from the Ports panel, or use the forwarded URL.
-5. Stop the Codespace when done; free hours are limited.
-
-**Pros:** no local install, real Linux environment.
-**Cons:** temporary, CPU-only inference is slow, quota-limited, model downloads count
-against time.
-
----
-
-## 7. Hosts that are not a good fit for the full stack
-
-- **Vercel alone** — cannot run PyMOL or an embedded/Ollama model.
-- **Render free web service** — typically 512 MB RAM and spins down; PyMOL/Next with a
-  model will not fit. Use the hosted-LLM cloud mode instead.
-- **Netlify / Cloudflare Pages** — static/serverless only; no long-running Python/PyMOL.
-- **Railway / Koyeb free tiers** — small memory and trial credits; possible for the UI,
-  not for the full stack.
-- **Fly.io** — no longer a reliable permanent free tier for new accounts.
-
----
-
-## 8. Environment variables when deployed
-
-| Variable | Where | Meaning |
+| Variable | Required | Value |
 | --- | --- | --- |
-| `LLM_PROVIDER` | Next.js server | `embedded`, `ollama`, or `openai` |
-| `EMBEDDED_MODEL_PATH` | Next.js server | GGUF path for embedded mode |
-| `EMBEDDED_MODEL_NAME` | Next.js server | Model label in the picker |
-| `OLLAMA_URL` | Next.js server | Reachable Ollama endpoint (Ollama mode) |
-| `OLLAMA_MODEL` | Next.js server | Ollama model name |
-| `OLLAMA_THINK` | Next.js server | `true` to allow reasoning tokens (slower) |
-| `LLM_BASE_URL` | Next.js server | OpenAI-compatible endpoint (cloud mode) |
-| `LLM_API_KEY` | Next.js server | Cloud key; never expose to the browser |
-| `LLM_MODEL` | Next.js server | Tool-capable cloud model |
-| `PYMOL_URL` | Next.js server + build | Reachable render service |
+| `OLLAMA_API_KEY` | Yes | Your Ollama Cloud key (secret). |
+| `OLLAMA_MODEL` | Yes | Tool-capable model, e.g. `gpt-oss:120b` after checking `/api/show`. |
+| `OLLAMA_BASE_URL` | Yes | `https://ollama.com/api` |
+| `LLM_PROVIDER` | Recommended | `ollama-cloud` |
+| `OLLAMA_THINK` | No | `false` (default) |
+| `OLLAMA_REQUEST_TIMEOUT_MS` | No | `120000` (default) |
+| `PYMOL_URL` | Yes | `https://<your-pymol-service>.onrender.com` |
+| `PYMOL_TOKEN` | Yes | Same value as the PyMOL service. |
+| `DEMO_MODE` | No | `true` to keep the free PyMOL service within 512 MB. |
+| `PYMOL_TIMEOUT_MS` | No | `240000` (default) |
 
-The browser never receives these values. If you change `PYMOL_URL`, rebuild or redeploy
-because `next.config.ts` uses it in `rewrites()`.
-
----
-
-## 9. Security checklist for any public deployment
-
-- The app has **no authentication**. Add a login or access proxy before sharing.
-- Do not expose ports 8765 (PyMOL) or 11434 (Ollama) directly. Only the web app should
-  be public.
-- The PyMOL service enables CORS for all origins; keep it on a private network or behind
-  the Next.js proxy.
-- Rate-limit public access; model inference and ray tracing are expensive.
-- Treat database text as untrusted input; the tools are read-only, but prompt injection
-  is still possible.
-- Use HTTPS everywhere (Cloudflare, Caddy, Vercel and HF provide it automatically).
+`OLLAMA_MODEL` is read at runtime and can be changed in the Render Environment screen followed by a
+service restart. `PYMOL_URL` is read at build time by `next.config.ts` for the `/renders/*` rewrite;
+changing it requires a redeploy with a cleared build cache.
 
 ---
 
-## 10. Recommendation
+## 4. Other deployment notes
+
+### 4.1 Vercel + Hugging Face Space (alternative)
+
+- **PyMOL** can run in a Hugging Face Docker Space if the container listens on port `7860` and binds
+  `0.0.0.0`; use `services/pymol/Dockerfile` as the starting point and expose `/health`.
+- **Next.js** on Vercel: set `OLLAMA_API_KEY`, `OLLAMA_MODEL`, `OLLAMA_BASE_URL=https://ollama.com/api`,
+  `PYMOL_URL=https://<space-host>` and `LLM_PROVIDER=ollama-cloud`.
+- Serverless duration limits can clamp `/api/chat` (`maxDuration = 300`) and `/api/render`. Use a
+  container host if long multi-tool turns are cut off.
+- Rewrites use `PYMOL_URL` at build time; set it before deploying.
+
+### 4.2 Oracle Cloud / VPS
+
+A small always-on VM can run the same two local processes plus Ollama Cloud. Install Node 20+,
+Python 3.12, `uv`, and the PyMOL requirements; set `OLLAMA_*` and `PYMOL_URL`; run uvicorn with one
+worker and Next.js in production mode. Keep 8765 private and put TLS/authentication in front of the
+public app. No GPU or local model is needed.
+
+### 4.3 Hosts that are a poor fit
+
+- **Vercel alone** cannot run the PyMOL Python service.
+- **Netlify / Cloudflare Pages** are static/serverless only; no long-running Python/PyMOL.
+- A host is only ruled out by PyMOL, not by LLM memory requirements anymore.
+
+---
+
+## 5. Environment variable reference
+
+| Variable | Where | Required | Meaning |
+| --- | --- | --- | --- |
+| `OLLAMA_API_KEY` | Next.js server | Yes | Ollama Cloud bearer key; never expose to the browser. |
+| `OLLAMA_MODEL` | Next.js server | Yes | Tool-capable Ollama Cloud model name. |
+| `OLLAMA_BASE_URL` | Next.js server | No | Defaults to `https://ollama.com/api`. |
+| `OLLAMA_THINK` | Next.js server | No | `false` default; disable reasoning tokens where supported. |
+| `OLLAMA_REQUEST_TIMEOUT_MS` | Next.js server | No | Per-request timeout; default `120000`. |
+| `LLM_PROVIDER` | Next.js server | No | `ollama-cloud` default; optional `openai` compatibility fallback. |
+| `PYMOL_URL` | Next.js server + build | No locally | Renderer endpoint; default `http://127.0.0.1:8765`. |
+| `PYMOL_TOKEN` | Next.js + PyMOL | On Render | Shared secret for PyMOL endpoints. |
+| `DEMO_MODE` | Next.js server | No | One 640×480 render per request on the free tier. |
+| `PYMOL_TIMEOUT_MS` | Next.js server | No | PyMOL request timeout; default `240000`. |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Next.js server | No | Legacy optional OpenAI-compatible provider only. |
+
+Never commit real keys. The browser never receives these server-side values. If you change
+`PYMOL_URL`, rebuild or redeploy because `next.config.ts` uses it in `rewrites()`.
+
+---
+
+## 6. Security checklist for any public deployment
+
+- The app has **no authentication**. Add a login or access proxy before sharing publicly.
+- Do not expose PyMOL (`8765`) directly; only the web app should be public.
+- PyMOL enables CORS for configured origins; keep it protected by `PYMOL_TOKEN` and a private
+  network path where possible.
+- Rate-limit public access; Ollama Cloud inference and ray tracing cost money/CPU.
+- Treat database text as untrusted input; the tools are read-only, but prompt injection is still
+  possible.
+- Use HTTPS everywhere and rotate `OLLAMA_API_KEY` / `PYMOL_TOKEN` if exposed.
+
+---
+
+## 7. Recommendation
 
 | Goal | Best option |
 | --- | --- |
-| Use it yourself | **Local** (`.\start.ps1`) — free, fastest, private |
-| Demo to a friend today | **Local + Cloudflare quick tunnel** — free, no code changes |
-| Public portfolio demo | **Vercel + HF Space + free LLM API** — free tiers, needs an adapter and accepts time limits |
-| Always-on personal server | **Oracle Always Free VM** — free, full stack, most setup |
-| Quick cloud test | **GitHub Codespaces** — temporary and quota-limited |
+| Use it locally | `.\start.ps1` with Ollama Cloud env vars and local PyMOL |
+| Public demo | Render Blueprint (`render.yaml`) with Ollama Cloud + Docker PyMOL |
+| Alternative demo | Vercel + Hugging Face Docker Space + Ollama Cloud |
+| Always-on personal server | Small VPS / Oracle VM running Next.js + PyMOL; inference stays on Ollama Cloud |
 
-For most people the local setup is the right answer: it is the only option that keeps the
-complete experience (local model, live viewer, PyMOL plates) fast and free.
+There is no local-model deployment mode anymore. For the Render walkthrough, continue to
+[RENDER-CLOUD-DEMO.md](RENDER-CLOUD-DEMO.md).

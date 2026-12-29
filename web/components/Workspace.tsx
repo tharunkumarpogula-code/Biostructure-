@@ -21,7 +21,6 @@ interface Health {
   llm: boolean;
   pymol: boolean;
   llmLabel?: string;
-  cloud?: boolean;
   pymolVersion?: string;
 }
 
@@ -87,12 +86,11 @@ export default function Workspace() {
           llm: Boolean(data.llm?.ok),
           pymol: Boolean(data.pymol?.ok),
           llmLabel:
-            data.llm?.provider === "ollama"
-              ? "Ollama"
-              : data.llm?.provider === "embedded"
-                ? "Local"
+            typeof data.llm?.label === "string"
+              ? data.llm.label
+              : data.llm?.provider === "ollama-cloud"
+                ? "Ollama Cloud"
                 : "LLM",
-          cloud: data.llm?.provider === "openai",
           pymolVersion:
             data.pymol?.ok && /^\d/.test(pymolDetail) ? pymolDetail : undefined,
         });
@@ -416,7 +414,6 @@ export default function Workspace() {
             messages={messages}
             busy={busy}
             model={model}
-            cloud={health?.cloud}
             onSend={send}
             onStop={stop}
           />

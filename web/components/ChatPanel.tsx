@@ -37,7 +37,6 @@ interface Props {
   messages: ChatMessage[];
   busy: boolean;
   model?: string;
-  cloud?: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
 }
@@ -46,7 +45,6 @@ export default function ChatPanel({
   messages,
   busy,
   model,
-  cloud,
   onSend,
   onStop,
 }: Props) {
@@ -122,7 +120,7 @@ export default function ChatPanel({
             </div>
 
             <p className="lab-label mt-6">
-              5 databases · 10 instruments · {cloud ? "cloud inference" : "local inference"}
+              5 databases · 10 instruments · cloud inference
             </p>
           </div>
         ) : (

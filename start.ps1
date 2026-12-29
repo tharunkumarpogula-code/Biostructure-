@@ -1,4 +1,6 @@
-# Start the BioStructure Agent stack (PyMOL service + Next.js) and open the browser.
+# Start the BioStructure stack (PyMOL service + Next.js) and open the browser.
+# The LLM runs through Ollama Cloud using OLLAMA_API_KEY, OLLAMA_MODEL and
+# OLLAMA_BASE_URL from web\.env.local (or the process environment).
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $pymol = Join-Path $root "services\pymol"
@@ -17,29 +19,8 @@ if (-not (Test-Path (Join-Path $web "node_modules"))) {
     Pop-Location
 }
 
-$ensureModel = Join-Path $root "scripts\ensure-local-model.ps1"
-$setupEmbedded = Join-Path $root "scripts\setup-embedded-model.ps1"
-$envFile = Join-Path $web ".env.local"
-$provider = "embedded"
-if (Test-Path $envFile) {
-    $providerLine = Get-Content $envFile |
-        Where-Object { $_ -match '^\s*LLM_PROVIDER\s*=' } |
-        Select-Object -First 1
-    if ($providerLine) {
-        $provider = ($providerLine -split '=', 2)[1].Trim().ToLower()
-    }
-}
-
-if ($provider -in @("embedded", "local", "llama")) {
-    if (Test-Path $setupEmbedded) {
-        Write-Host "Checking the embedded local model..." -ForegroundColor Cyan
-        & $setupEmbedded
-        if (-not $?) { exit 1 }
-    }
-} elseif ($provider -eq "ollama" -and (Test-Path $ensureModel)) {
-    Write-Host "Checking the local Ollama model..." -ForegroundColor Cyan
-    & $ensureModel
-    if (-not $?) { exit 1 }
+if (-not (Test-Path (Join-Path $web ".env.local"))) {
+    Write-Host "web\.env.local is missing. Copy web\.env.example and set OLLAMA_API_KEY and OLLAMA_MODEL." -ForegroundColor Yellow
 }
 
 Write-Host "Starting PyMOL render service on :8765" -ForegroundColor Cyan
@@ -58,10 +39,4 @@ Start-Process powershell -ArgumentList @(
 
 Start-Sleep -Seconds 8
 Start-Process "http://localhost:3000"
-if ($provider -in @("embedded", "local", "llama")) {
-    Write-Host "Launched. The web app loads the GGUF model directly from .\models (no Ollama, no cloud API)." -ForegroundColor Green
-} elseif ($provider -eq "ollama") {
-    Write-Host "Launched. The app uses the local Ollama model configured in web\.env.local." -ForegroundColor Green
-} else {
-    Write-Host "Launched. The app uses the cloud LLM configured in web\.env.local." -ForegroundColor Green
-}
+Write-Host "Launched. The app uses Ollama Cloud configured in web\.env.local (no local model)." -ForegroundColor Green

@@ -122,8 +122,8 @@ async function fetchChatCompletion(body: string, signal?: AbortSignal): Promise<
 
 /**
  * OpenAI-style assistant messages need a tool_call_id on every tool result.
- * The agent stores tool calls without ids (Ollama does not require them), so
- * assign stable ids while converting the conversation for this request.
+ * The agent stores tool calls without ids (the native Ollama Cloud protocol
+ * does not require them), so assign stable ids for this compatibility path.
  */
 function toOpenAiMessages(messages: LlmMessage[]): Record<string, unknown>[] {
   const output: Record<string, unknown>[] = [];

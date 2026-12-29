@@ -1,9 +1,8 @@
 import { DEFAULT_MODEL, normalizeToolCalls, streamChat } from "./llm";
-import { LLM_PROVIDER } from "./config";
 import { buildClarificationFor } from "./build-intent";
-import { runEmbeddedAgent } from "./embedded-agent";
 import { SYSTEM_PROMPT } from "./prompt";
 import type { LlmMessage } from "./llm";
+import type { NormalizedToolCall } from "./ollama-cloud";
 import { TOOL_MAP, TOOL_SCHEMAS, toolTitle } from "./tools";
 import type { AgentEvent } from "./types";
 
@@ -32,11 +31,6 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
     return;
   }
 
-  if (LLM_PROVIDER === "embedded") {
-    await runEmbeddedAgent({ model, history, emit, signal });
-    return;
-  }
-
   const messages: LlmMessage[] = [
     { role: "system", content: SYSTEM_PROMPT },
     ...history.map((m) => ({ role: m.role, content: m.content }) as LlmMessage),
@@ -47,7 +41,7 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
     if (signal?.aborted) return;
 
     let content = "";
-    let toolCalls: { name: string; arguments: Record<string, unknown> }[] = [];
+    let toolCalls: NormalizedToolCall[] = [];
 
     const stream = streamChat({ model, messages, tools: TOOL_SCHEMAS, signal });
     for await (const chunk of stream) {
@@ -67,6 +61,13 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
     }
 
     if (toolCalls.length === 0) {
+      if (!content.trim()) {
+        emit({
+          type: "error",
+          message:
+            "The model returned an empty response. Try again, rephrase the request, or check OLLAMA_MODEL.",
+        });
+      }
       emit({ type: "done" });
       return;
     }
@@ -84,6 +85,25 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
       const id = `call-${round}-${call.name}-${Math.random().toString(36).slice(2, 7)}`;
       const title = toolTitle(call.name, call.arguments);
       const signature = `${call.name}:${JSON.stringify(call.arguments)}`;
+
+      if (call.argumentError) {
+        emit({ type: "tool_start", id, name: call.name, title, args: call.arguments });
+        emit({
+          type: "tool_end",
+          id,
+          name: call.name,
+          ok: false,
+          summary: call.argumentError,
+          durationMs: 0,
+        });
+        messages.push({
+          role: "tool",
+          content: JSON.stringify({
+            error: `${call.argumentError} The ${call.name} tool was not run; retry with a valid JSON object for its arguments.`,
+          }),
+        });
+        continue;
+      }
 
       if (attempted.has(signature)) {
         const previous = attempted.get(signature);

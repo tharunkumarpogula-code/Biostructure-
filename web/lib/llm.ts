@@ -1,31 +1,30 @@
 import {
-  DEFAULT_MODEL,
-  EMBEDDED_MODEL_NAME,
   LLM_API_KEY,
   LLM_BASE_URL,
   LLM_MODEL,
   LLM_PROVIDER,
-  OLLAMA_URL,
+  LLM_LABEL,
+  OLLAMA_MODEL,
 } from "./config";
-import { checkEmbeddedModel, getEmbeddedModelInfo } from "./embedded";
-import * as ollama from "./ollama";
+import * as ollamaCloud from "./ollama-cloud";
 import * as openai from "./openai";
 import type { LlmChunk, LlmMessage } from "./llm-types";
 
 export type { LlmChunk, LlmMessage, LlmToolCall } from "./llm-types";
-export { DEFAULT_MODEL, LLM_LABEL, LLM_PROVIDER, OLLAMA_URL, PYMOL_URL } from "./config";
-export { normalizeToolCalls } from "./ollama";
+export { DEFAULT_MODEL, LLM_LABEL, LLM_PROVIDER, PYMOL_URL } from "./config";
+export { normalizeToolCalls } from "./ollama-cloud";
 
 export interface LlmHealth {
   ok: boolean;
-  provider: "ollama" | "openai" | "embedded";
+  provider: "ollama-cloud" | "openai";
+  label: string;
   model: string;
   detail?: string;
 }
 
 /**
- * Uniform chat interface. Ollama speaks its own JSON-lines protocol; Groq,
- * Gemini and other cloud providers use the OpenAI-compatible SSE protocol.
+ * Uniform chat interface. Ollama Cloud speaks the native JSON-lines protocol;
+ * the optional OpenAI-compatible provider uses SSE.
  */
 export async function* streamChat(options: {
   model: string;
@@ -37,42 +36,30 @@ export async function* streamChat(options: {
     yield* openai.streamChat(options);
     return;
   }
-  if (LLM_PROVIDER === "embedded") {
-    throw new Error("Embedded mode is handled by runEmbeddedAgent.");
-  }
-  yield* ollama.streamChat(options);
+  yield* ollamaCloud.streamChat(options);
 }
 
-export async function listModels(): Promise<{ models: import("./types").ModelInfo[]; defaultModel: string }> {
+export async function listModels(): Promise<{
+  models: import("./types").ModelInfo[];
+  defaultModel: string;
+}> {
   if (LLM_PROVIDER === "openai") return openai.listModels();
-  if (LLM_PROVIDER === "embedded") {
-    return { models: [await getEmbeddedModelInfo()], defaultModel: DEFAULT_MODEL };
-  }
-  return ollama.listModels();
+  return ollamaCloud.listModels();
 }
 
 export async function supportsThinking(model: string): Promise<boolean> {
-  if (LLM_PROVIDER === "openai" || LLM_PROVIDER === "embedded") return false;
-  return ollama.supportsThinking(model);
+  if (LLM_PROVIDER === "openai") return false;
+  return ollamaCloud.supportsThinking(model);
 }
 
 /** Lightweight health probe used by the header lamps. */
 export async function checkLlm(): Promise<LlmHealth> {
-  if (LLM_PROVIDER === "embedded") {
-    const { ok, detail } = await checkEmbeddedModel();
-    return {
-      ok,
-      provider: "embedded",
-      model: EMBEDDED_MODEL_NAME,
-      detail,
-    };
-  }
-
   if (LLM_PROVIDER === "openai") {
     if (!LLM_BASE_URL) {
       return {
         ok: false,
         provider: "openai",
+        label: LLM_LABEL,
         model: LLM_MODEL || "unset",
         detail: "LLM_BASE_URL is not set",
       };
@@ -81,6 +68,7 @@ export async function checkLlm(): Promise<LlmHealth> {
       return {
         ok: false,
         provider: "openai",
+        label: LLM_LABEL,
         model: LLM_MODEL || "unset",
         detail: "LLM_API_KEY is not set",
       };
@@ -89,6 +77,7 @@ export async function checkLlm(): Promise<LlmHealth> {
       return {
         ok: false,
         provider: "openai",
+        label: LLM_LABEL,
         model: "unset",
         detail: "LLM_MODEL is not set",
       };
@@ -97,6 +86,7 @@ export async function checkLlm(): Promise<LlmHealth> {
       return {
         ok: false,
         provider: "openai",
+        label: LLM_LABEL,
         model: LLM_MODEL,
         detail: "LLM_API_KEY is not an OpenRouter key (expected sk-or-...)",
       };
@@ -124,36 +114,35 @@ export async function checkLlm(): Promise<LlmHealth> {
         return {
           ok: false,
           provider: "openai",
+          label: LLM_LABEL,
           model: LLM_MODEL,
           detail,
         };
       }
-      return { ok: true, provider: "openai", model: LLM_MODEL, detail: LLM_MODEL };
+      return {
+        ok: true,
+        provider: "openai",
+        label: LLM_LABEL,
+        model: LLM_MODEL,
+        detail: LLM_MODEL,
+      };
     } catch (error) {
       return {
         ok: false,
         provider: "openai",
+        label: LLM_LABEL,
         model: LLM_MODEL,
         detail: error instanceof Error ? error.message : "unreachable",
       };
     }
   }
 
-  try {
-    const response = await fetch(`${OLLAMA_URL}/api/tags`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) {
-      return { ok: false, provider: "ollama", model: DEFAULT_MODEL, detail: `HTTP ${response.status}` };
-    }
-    return { ok: true, provider: "ollama", model: DEFAULT_MODEL, detail: DEFAULT_MODEL };
-  } catch (error) {
-    return {
-      ok: false,
-      provider: "ollama",
-      model: DEFAULT_MODEL,
-      detail: error instanceof Error ? error.message : "unreachable",
-    };
-  }
+  const health = await ollamaCloud.checkOllamaCloud();
+  return {
+    ok: health.ok,
+    provider: "ollama-cloud",
+    label: LLM_LABEL,
+    model: health.model || OLLAMA_MODEL || "unset",
+    detail: health.detail,
+  };
 }

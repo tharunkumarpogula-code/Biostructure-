@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { checkLlm, PYMOL_URL } from "@/lib/llm";
 
 async function checkPymol(): Promise<{ ok: boolean; detail?: string }> {
@@ -21,6 +22,8 @@ async function checkPymol(): Promise<{ ok: boolean; detail?: string }> {
 }
 
 export async function GET() {
+  // Health must reflect the live services, never a build-time snapshot.
+  await connection();
   const [llm, pymol] = await Promise.all([checkLlm(), checkPymol()]);
   return Response.json({
     llm,

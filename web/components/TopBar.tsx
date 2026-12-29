@@ -18,7 +18,6 @@ interface Props {
     llm: boolean;
     pymol: boolean;
     llmLabel?: string;
-    cloud?: boolean;
   } | null;
   pymolVersion?: string;
   onNewChat: () => void;
@@ -71,9 +70,7 @@ export default function TopBar({
               <span className="truncate font-serif text-[17px] font-semibold tracking-tight text-ink sm:text-[19px]">
                 BioStructure
               </span>
-              <span className="lab-stamp hidden sm:inline-flex">
-                {health?.cloud ? "Cloud" : "Local"}
-              </span>
+              <span className="lab-stamp hidden sm:inline-flex">Cloud</span>
             </div>
             <p className="lab-label mt-0.5 truncate text-[8.5px] tracking-[0.12em] sm:text-[9.5px] sm:tracking-[0.16em]">
               <span className="sm:hidden">Structural biology lab</span>
