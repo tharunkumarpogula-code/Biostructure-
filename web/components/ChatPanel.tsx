@@ -120,7 +120,7 @@ export default function ChatPanel({
             </div>
 
             <p className="lab-label mt-6">
-              5 databases · 10 instruments · cloud inference
+              5 databases · multi-model AI · cloud inference
             </p>
           </div>
         ) : (

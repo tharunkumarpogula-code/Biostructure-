@@ -37,7 +37,7 @@ export const searchGenes: ToolDefinition = {
     const term = `(${query}[Gene Name] OR ${query}[All Fields])${organism ? ` AND ${organism}[Organism]` : ""}`;
 
     const search = await fetchJson<ESearchResult>(
-      `${EUTILS}/esearch.fcgi?db=gene&retmode=json&retmax=3&sort=relevance&term=${encodeURIComponent(term)}`,
+      `${EUTILS}/esearch.fcgi?db=gene&retmode=json&retmax=3&sort=relevance&tool=BioStructure&term=${encodeURIComponent(term)}`,
       { timeout: 20000 },
     );
     const ids = search.esearchresult?.idlist ?? [];
@@ -46,7 +46,7 @@ export const searchGenes: ToolDefinition = {
     }
 
     const summary = await fetchJson<{ result?: Record<string, ESummaryDoc> }>(
-      `${EUTILS}/esummary.fcgi?db=gene&retmode=json&id=${ids.join(",")}`,
+      `${EUTILS}/esummary.fcgi?db=gene&retmode=json&tool=BioStructure&id=${ids.join(",")}`,
       { timeout: 20000 },
     );
     const docs = ids

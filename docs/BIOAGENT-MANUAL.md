@@ -8,6 +8,14 @@ Application: a structural-biology workbench (Next.js + Ollama Cloud + Python/PyM
 This is the single consolidated document. It combines the full project explanation, the
 run guide, the by-hand workflow and the deployment guide in one place.
 
+> **Multi-provider AI gateway update:** the app now runs through a provider-independent AI gateway
+> (`web/lib/ai/`). Ollama Cloud is still the default; NVIDIA NIM, Hugging Face and Google Gemini are
+> optional env-configured providers with bounded fallback, and optional hosted ProteinMPNN is
+> available with an NVIDIA key. See [`CLOUD_AI_ARCHITECTURE.md`](CLOUD_AI_ARCHITECTURE.md),
+> [`AI_PROVIDER_AND_COST_ANALYSIS.md`](AI_PROVIDER_AND_COST_ANALYSIS.md),
+> [`BIOLOGICAL_MODEL_INTEGRATION.md`](BIOLOGICAL_MODEL_INTEGRATION.md) and
+> [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) for current architecture, costs, models and setup.
+
 > **Ollama Cloud migration:** LLM inference now runs exclusively through the official
 > Ollama Cloud API (`https://ollama.com/api`) using the server-side `OLLAMA_API_KEY`,
 > `OLLAMA_MODEL` and `OLLAMA_BASE_URL` variables. There is no local Ollama daemon, GGUF

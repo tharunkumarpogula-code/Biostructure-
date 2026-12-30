@@ -21,7 +21,15 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: LLM_PROVIDER
-        value: ollama-cloud
+        value: gateway
+      - key: AI_PROVIDER_ORDER
+        value: ollama-cloud,nvidia,huggingface,google
+      - key: AI_REQUEST_TIMEOUT_MS
+        value: "120000"
+      - key: AI_MAX_RETRIES
+        value: "2"
+      - key: AI_RATE_LIMIT_PER_MINUTE
+        value: "20"
       - key: OLLAMA_BASE_URL
         value: https://ollama.com/api
       - key: OLLAMA_API_KEY
@@ -32,6 +40,25 @@ services:
         value: "false"
       - key: OLLAMA_REQUEST_TIMEOUT_MS
         value: "120000"
+      # Optional providers. Leave key/model unset to keep them disabled.
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: NVIDIA_MODEL
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: HF_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: NVIDIA_BIOLOGY_TOOLS
+        value: "true"
+      - key: BIO_CACHE_TTL_SECONDS
+        value: "3600"
+      - key: BIO_CACHE_MAX_ENTRIES
+        value: "200"
       - key: PYMOL_URL
         value: https://biostructure-pymol.onrender.com
       - key: DEMO_MODE

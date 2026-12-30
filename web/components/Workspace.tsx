@@ -219,7 +219,14 @@ export default function Workspace() {
         });
 
         if (!response.ok || !response.body) {
-          throw new Error(`Agent endpoint failed (${response.status})`);
+          let message = `Agent endpoint failed (${response.status})`;
+          try {
+            const payload = (await response.json()) as { error?: string };
+            if (payload?.error) message = payload.error;
+          } catch {
+            /* response was not JSON */
+          }
+          throw new Error(message);
         }
 
         const reader = response.body.getReader();
@@ -391,6 +398,8 @@ export default function Workspace() {
     [label, rendering, source],
   );
 
+  const selectedModelLabel = models.find((item) => item.name === model)?.label ?? model;
+
   return (
     <div className="flex h-dvh flex-col text-ink">
       <TopBar
@@ -413,7 +422,7 @@ export default function Workspace() {
           <ChatPanel
             messages={messages}
             busy={busy}
-            model={model}
+            model={selectedModelLabel}
             onSend={send}
             onStop={stop}
           />

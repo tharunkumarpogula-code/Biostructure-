@@ -65,7 +65,7 @@ export async function runAgent({ model = DEFAULT_MODEL, history, emit, signal }:
         emit({
           type: "error",
           message:
-            "The model returned an empty response. Try again, rephrase the request, or check OLLAMA_MODEL.",
+            "The model returned an empty response. Try again, rephrase the request, or choose another configured model.",
         });
       }
       emit({ type: "done" });

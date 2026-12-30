@@ -3,7 +3,8 @@ export type Database =
   | "RCSB PDB"
   | "AlphaFold DB"
   | "NCBI Gene"
-  | "InterPro";
+  | "InterPro"
+  | "NVIDIA NIM";
 
 export interface EvidenceField {
   label: string;
@@ -150,8 +151,17 @@ export interface ChatMessage {
 }
 
 export interface ModelInfo {
+  /** Unique model selection id used by the gateway, e.g. `nvidia::model-id`. */
   name: string;
+  /** Human-readable provider and model label for the UI. */
+  label?: string;
+  provider?: string;
+  providerLabel?: string;
+  /** Raw provider-side model id (without the gateway provider prefix). */
+  model?: string;
   parameterSize?: string;
   size?: number;
   supportsTools: boolean;
+  /** True when model availability/capabilities came from a live read-only probe. */
+  verified?: boolean;
 }

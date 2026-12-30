@@ -9,6 +9,7 @@ const DB_STYLES: Record<DbName, { badge: string; dot: string }> = {
   "AlphaFold DB": { badge: "border-brass/50 text-brass", dot: "bg-brass" },
   "NCBI Gene": { badge: "border-lamp-warn/50 text-lamp-warn", dot: "bg-lamp-warn" },
   InterPro: { badge: "border-oxblood/40 text-oxblood", dot: "bg-oxblood" },
+  "NVIDIA NIM": { badge: "border-cobalt/40 text-cobalt", dot: "bg-cobalt" },
 };
 
 export default function EvidencePanel({ records }: { records: EvidenceRecord[] }) {
@@ -20,8 +21,8 @@ export default function EvidencePanel({ records }: { records: EvidenceRecord[] }
         </div>
         <p className="font-serif text-base text-ink">No records catalogued</p>
         <p className="max-w-xs text-[11.5px] leading-relaxed text-ink-faint">
-          Every UniProt, PDB, AlphaFold, NCBI Gene and InterPro record the agent consults is filed
-          here with a link to the source.
+          Every database or hosted-model record the agent consults is filed here with its source
+          and identifiers.
         </p>
       </div>
     );

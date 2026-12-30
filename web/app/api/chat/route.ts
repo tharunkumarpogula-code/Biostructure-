@@ -1,3 +1,4 @@
+import { checkRateLimit, clientKeyFromRequest } from "@/lib/ai/rate-limit";
 import { runAgent } from "@/lib/agent";
 import { DEFAULT_MODEL } from "@/lib/llm";
 import type { AgentEvent } from "@/lib/types";
@@ -10,6 +11,24 @@ interface ChatBody {
 }
 
 export async function POST(request: Request) {
+  const rate = checkRateLimit(clientKeyFromRequest(request));
+  if (!rate.allowed) {
+    return Response.json(
+      {
+        error: `Rate limit reached (${rate.limit} requests per minute). Try again in ${rate.retryAfterSeconds}s.`,
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rate.retryAfterSeconds),
+          "X-RateLimit-Limit": String(rate.limit),
+          "X-RateLimit-Remaining": "0",
+          "X-RateLimit-Reset": String(Math.ceil(rate.resetAt / 1000)),
+        },
+      },
+    );
+  }
+
   let body: ChatBody;
   try {
     body = (await request.json()) as ChatBody;

@@ -1,5 +1,11 @@
 # Render cloud deployment (Ollama Cloud + PyMOL)
 
+> **Multi-provider AI gateway update:** the default remains Ollama Cloud, and `render.yaml` now
+> configures `LLM_PROVIDER=gateway` with optional NVIDIA NIM, Hugging Face and Google Gemini keys
+> (`sync: false`), gateway timeout/retry/rate-limit/cache settings and optional NVIDIA BioNeMo tools.
+> No production Render deployment was triggered by the gateway work. See
+> [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) for the current environment and verification steps.
+
 This is the prepared production-style layout:
 
 ```text

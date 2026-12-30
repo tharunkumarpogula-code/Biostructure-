@@ -8,6 +8,14 @@ the code.
 It describes the workspace copy at `A:\PROJECT-V\bioagent` (the redesigned UI is
 uncommitted there). The live copy at `C:\Users\pogul\bioagent` is a different checkout.
 
+> **Multi-provider AI gateway update:** inference now routes through a provider-independent gateway
+> (`web/lib/ai/`) that preserves Ollama Cloud as default and adds optional NVIDIA NIM, Hugging Face
+> and Google Gemini providers with bounded fallback, usage/rate-limit controls, scientific-data
+> caching and optional hosted ProteinMPNN. See [`CLOUD_AI_ARCHITECTURE.md`](CLOUD_AI_ARCHITECTURE.md),
+> [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) and
+> [`BIOLOGICAL_MODEL_INTEGRATION.md`](BIOLOGICAL_MODEL_INTEGRATION.md) for details; the
+> Ollama-only explanations below describe the preserved base flow.
+
 > **Ollama Cloud update:** inference now runs exclusively through the official Ollama
 > Cloud API (`https://ollama.com/api`) with server-side `OLLAMA_API_KEY`, `OLLAMA_MODEL`
 > and `OLLAMA_BASE_URL`. There is no local Ollama process, GGUF file or embedded model

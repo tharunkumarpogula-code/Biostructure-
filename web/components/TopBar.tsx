@@ -105,14 +105,14 @@ export default function TopBar({
 
           <div
             className="relative flex h-8 items-center gap-1 border border-rule bg-card px-1.5 sm:gap-1.5 sm:px-2"
-            title={model ? `Model: ${model}` : "Model"}
+            title={selected ? `Model: ${selected.label ?? selected.name}` : model ? `Model: ${model}` : "Model"}
           >
             <Cpu className="hidden size-3.5 shrink-0 text-ink-faint sm:block" />
             <select
               value={model}
               onChange={(e) => onModel(e.target.value)}
               aria-label="Model"
-              className="max-w-[86px] appearance-none bg-transparent pr-3 font-mono text-[9.5px] uppercase tracking-[0.04em] text-ink-soft outline-none sm:max-w-[132px] sm:pr-4 sm:text-[10px]"
+              className="max-w-[104px] appearance-none bg-transparent pr-3 font-mono text-[9.5px] uppercase tracking-[0.04em] text-ink-soft outline-none sm:max-w-[188px] sm:pr-4 sm:text-[10px]"
             >
               {models.length === 0 && (
                 <option value="" className="bg-paper text-ink">
@@ -126,7 +126,7 @@ export default function TopBar({
               )}
               {models.map((m) => (
                 <option key={m.name} value={m.name} className="bg-paper text-ink">
-                  {m.name}
+                  {m.label ?? m.name}
                   {m.supportsTools ? "" : " (no tools)"}
                 </option>
               ))}

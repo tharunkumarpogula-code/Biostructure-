@@ -1,8 +1,10 @@
+import { NVIDIA_BIOLOGY_TOOLS } from "../config";
 import { getAlphaFoldModel } from "./alphafold";
 import { buildStructure } from "./build";
 import { searchGenes } from "./gene";
 import { getDomains } from "./interpro";
 import { getStructure, searchStructures } from "./pdb";
+import { proteinMpnnDesign } from "./proteinmpnn";
 import type { ToolDefinition } from "./shared";
 import { focusStructure, renderStructure } from "./structure";
 import { getProtein, searchProteins } from "./uniprot";
@@ -18,6 +20,9 @@ export const TOOLS: ToolDefinition[] = [
   buildStructure,
   focusStructure,
   renderStructure,
+  // Optional NVIDIA-hosted BioNeMo NIM; only offered when NVIDIA_API_KEY is
+  // configured and NVIDIA_BIOLOGY_TOOLS is not disabled.
+  ...(NVIDIA_BIOLOGY_TOOLS ? [proteinMpnnDesign] : []),
 ];
 
 export const TOOL_MAP = new Map(TOOLS.map((tool) => [tool.name, tool]));
@@ -55,6 +60,8 @@ export function toolTitle(name: string, args: Record<string, unknown>): string {
       return `Loading 3D view · ${value("source")}`;
     case "render_structure":
       return `PyMOL render · ${value("source")}`;
+    case "proteinmpnn_design":
+      return `ProteinMPNN design · PDB ${value("pdb_id")}`;
     default:
       return name;
   }

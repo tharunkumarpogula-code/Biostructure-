@@ -9,6 +9,13 @@ LLM inference is **not** run locally. The agent calls the official **Ollama Clou
 `https://ollama.com/api` using a server-side bearer key. No local Ollama daemon, GPU, model
 download or `node-llama-cpp` binary is required.
 
+> **Multi-provider AI gateway update:** Ollama Cloud remains the default, and an optional
+> provider-independent gateway now supports NVIDIA NIM, Hugging Face and Google Gemini as
+> env-configured fallbacks, plus an optional hosted ProteinMPNN tool. See
+> [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md), [`CLOUD_AI_ARCHITECTURE.md`](CLOUD_AI_ARCHITECTURE.md) and
+> [`AI_PROVIDER_AND_COST_ANALYSIS.md`](AI_PROVIDER_AND_COST_ANALYSIS.md) for the current setup;
+> the Ollama-specific commands below remain valid.
+
 ---
 
 ## 1. Run it locally

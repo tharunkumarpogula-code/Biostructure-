@@ -12,6 +12,12 @@ export interface LlmMessage {
   tool_calls?: LlmToolCall[];
 }
 
+export interface LlmUsage {
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+}
+
 export interface LlmChunk {
   message?: {
     role?: string;
@@ -21,4 +27,5 @@ export interface LlmChunk {
   };
   done?: boolean;
   error?: string;
+  usage?: LlmUsage;
 }
