@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgentEvent,
   Artifact,
@@ -11,53 +10,225 @@ import type {
   StructureInfo,
   ToolTrace,
 } from "@/lib/types";
-import ChatPanel from "./ChatPanel";
-import Studio, { type StudioTab } from "./Studio";
-import TopBar from "./TopBar";
+import {
+  buildPmlScript,
+  residueLabel,
+  sourceId,
+  viewportTitle,
+  type ChainResidues,
+  type ExportKind,
+  type HealthInfo,
+  type LayoutMode,
+  type SelectedResidue,
+  type StructureColor,
+  type StructureRep,
+  type ThemeMode,
+  type ViewportKey,
+  type ViewportState,
+} from "@/lib/workbench";
+import AgentPanel from "./AgentPanel";
+import BioInspector, { type InspectorTab, type RenderArtifact } from "./BioInspector";
+import ExplorerRail, { type QuickSession } from "./ExplorerRail";
+import StructureViewport, { type StructureViewportHandle } from "./StructureViewport";
+import WorkbenchTopBar from "./WorkbenchTopBar";
 
-type RenderArtifact = Extract<Artifact, { kind: "render" }>;
+const INITIAL_VIEWPORTS: Record<ViewportKey, ViewportState> = {
+  A: {
+    source: "pdb:1TUP",
+    label: "p53–DNA complex",
+    rep: "cartoon",
+    color: "chain",
+    bg: "white",
+  },
+  B: {
+    source: "alphafold:P04637",
+    label: "TP53 · AlphaFold",
+    rep: "cartoon",
+    color: "plddt",
+    bg: "white",
+  },
+};
 
-interface Health {
-  llm: boolean;
-  pymol: boolean;
-  llmLabel?: string;
-  pymolVersion?: string;
+const QUICK_RENDER_STYLE: Record<StructureRep, string> = {
+  cartoon: "cartoon",
+  surface: "surface",
+  sticks: "sticks",
+  "ball+stick": "ball-and-stick",
+};
+
+let sequence = 0;
+const nextId = (prefix: string) => `${prefix}-${Date.now()}-${sequence++}`;
+
+function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-let seq = 0;
-const nextId = (prefix: string) => `${prefix}-${Date.now()}-${seq++}`;
+function wrapSequence(sequenceText: string): string {
+  const chunks: string[] = [];
+  for (let index = 0; index < sequenceText.length; index += 60) {
+    chunks.push(sequenceText.slice(index, index + 60));
+  }
+  return chunks.join("\n");
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through to the legacy path */
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 export default function Workspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<StudioTab>("structure");
-  const [source, setSource] = useState<string>();
-  const [label, setLabel] = useState<string>();
-  const [structure, setStructure] = useState<StructureInfo>();
-  const [renders, setRenders] = useState<RenderArtifact[]>([]);
+  const [theme, setTheme] = useState<ThemeMode>("light");
+  const [layout, setLayout] = useState<LayoutMode>("split");
+  const [syncCamera, setSyncCamera] = useState(true);
+  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("seq");
+  const [mobileView, setMobileView] = useState<"agent" | "stage">("agent");
+
+  const [viewports, setViewports] =
+    useState<Record<ViewportKey, ViewportState>>(INITIAL_VIEWPORTS);
+  const [activeKey, setActiveKey] = useState<ViewportKey>("A");
+  const [residueChains, setResidueChains] = useState<
+    Record<ViewportKey, ChainResidues | undefined>
+  >({ A: undefined, B: undefined });
+  const [selectedResidue, setSelectedResidue] = useState<SelectedResidue | null>(null);
+
   const [evidence, setEvidence] = useState<EvidenceRecord[]>([]);
-  const [steps, setSteps] = useState<ToolTrace[]>([]);
+  const [renders, setRenders] = useState<RenderArtifact[]>([]);
   const [thinking, setThinking] = useState("");
   const [rendering, setRendering] = useState(false);
+  const [renderingKey, setRenderingKey] = useState<ViewportKey | null>(null);
 
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [model, setModel] = useState("");
-  const [health, setHealth] = useState<Health | null>(null);
-  const [mobile, setMobile] = useState<"chat" | "studio">("chat");
+  const [health, setHealth] = useState<HealthInfo | null>(null);
+
+  const [breadcrumb, setBreadcrumb] = useState("TP53_DNA_Binding_Study");
+  const [activeSession, setActiveSession] = useState("tp53");
 
   const abortRef = useRef<AbortController | null>(null);
   const stepsRef = useRef<ToolTrace[]>([]);
-  const tabPinned = useRef(false);
+  const viewportRefs = useRef<Record<ViewportKey, StructureViewportHandle | null>>({
+    A: null,
+    B: null,
+  });
+  const viewportsRef = useRef(viewports);
+  const infoCacheRef = useRef(new Map<string, StructureInfo>());
+  const infoInflightRef = useRef(new Map<string, Promise<StructureInfo | undefined>>());
+  const nextTargetRef = useRef<ViewportKey>("A");
 
-  // ---- bootstrap: models + service health -------------------------------
+  useEffect(() => {
+    viewportsRef.current = viewports;
+  }, [viewports]);
+
+  const showToast = useCallback((message: string) => setToast(message), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const ensureInfo = useCallback(async (source: string): Promise<StructureInfo | undefined> => {
+    if (!source) return undefined;
+    const cached = infoCacheRef.current.get(source);
+    if (cached) return cached;
+    const inflight = infoInflightRef.current.get(source);
+    if (inflight) return inflight;
+
+    const request = fetch(`/api/info?source=${encodeURIComponent(source)}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return undefined;
+        return (await response.json()) as StructureInfo;
+      })
+      .then((info) => {
+        if (!info) return undefined;
+        infoCacheRef.current.set(source, info);
+        setViewports((previous) => {
+          let changed = false;
+          const next = { ...previous };
+          for (const key of ["A", "B"] as const) {
+            if (next[key].source === source && !next[key].info) {
+              next[key] = { ...next[key], info };
+              changed = true;
+            }
+          }
+          return changed ? next : previous;
+        });
+        return info;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        infoInflightRef.current.delete(source);
+      });
+
+    infoInflightRef.current.set(source, request);
+    return request;
+  }, []);
+
+  const mountSource = useCallback(
+    (
+      target: ViewportKey,
+      item: { source: string; label: string },
+      providedInfo?: StructureInfo,
+    ) => {
+      if (providedInfo) infoCacheRef.current.set(item.source, providedInfo);
+      const cached = providedInfo ?? infoCacheRef.current.get(item.source);
+      setViewports((previous) => ({
+        ...previous,
+        [target]: {
+          ...previous[target],
+          source: item.source,
+          label: item.label,
+          info: cached ?? (previous[target].source === item.source ? previous[target].info : undefined),
+        },
+      }));
+      setResidueChains((previous) => ({ ...previous, [target]: undefined }));
+      setSelectedResidue((previous) => (previous?.viewport === target ? null : previous));
+      setActiveKey(target);
+      if (target === "B") setLayout("split");
+      if (!cached) void ensureInfo(item.source);
+    },
+    [ensureInfo],
+  );
+
+  // ---- bootstrap: models, health and initial metadata ---------------------
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/models", { cache: "no-store" });
-        const data = (await res.json()) as {
+        const response = await fetch("/api/models", { cache: "no-store" });
+        const data = (await response.json()) as {
           models: ModelInfo[];
           defaultModel: string;
           error?: string;
@@ -65,21 +236,24 @@ export default function Workspace() {
         if (cancelled) return;
         if (data.error) setToast(data.error);
         setModels(data.models ?? []);
-        const saved = typeof window !== "undefined" ? localStorage.getItem("bioagent.model") : null;
+        const saved =
+          typeof window !== "undefined" ? localStorage.getItem("bioagent.model") : null;
         const preferred =
-          (saved && data.models.some((m) => m.name === saved) ? saved : null) ??
+          (saved && data.models.some((item) => item.name === saved) ? saved : null) ??
           data.defaultModel ??
           "";
         setModel(preferred);
       } catch {
-        if (!cancelled) setToast("Could not reach the model service. Check the deployment configuration.");
+        if (!cancelled) {
+          setToast("Could not reach the model service. Check the deployment configuration.");
+        }
       }
     })();
 
     const checkHealth = async () => {
       try {
-        const res = await fetch("/api/health", { cache: "no-store" });
-        const data = await res.json();
+        const response = await fetch("/api/health", { cache: "no-store" });
+        const data = await response.json();
         if (cancelled) return;
         const pymolDetail = typeof data.pymol?.detail === "string" ? data.pymol.detail : "";
         setHealth({
@@ -90,7 +264,8 @@ export default function Workspace() {
               ? data.llm.label
               : data.llm?.provider === "ollama-cloud"
                 ? "Ollama Cloud"
-                : "LLM",
+                : "AI",
+          llmDetail: typeof data.llm?.detail === "string" ? data.llm.detail : undefined,
           pymolVersion:
             data.pymol?.ok && /^\d/.test(pymolDetail) ? pymolDetail : undefined,
         });
@@ -98,7 +273,7 @@ export default function Workspace() {
         if (!cancelled) setHealth({ llm: false, pymol: false });
       }
     };
-    checkHealth();
+    void checkHealth();
     const timer = setInterval(checkHealth, 25000);
 
     return () => {
@@ -113,52 +288,121 @@ export default function Workspace() {
   }, [model]);
 
   useEffect(() => {
-    if (toast) {
-      const timer = setTimeout(() => setToast(null), 6000);
-      return () => clearTimeout(timer);
-    }
-  }, [toast]);
+    void ensureInfo(INITIAL_VIEWPORTS.A.source ?? "");
+    void ensureInfo(INITIAL_VIEWPORTS.B.source ?? "");
+  }, [ensureInfo]);
 
-  const handleTab = useCallback((next: StudioTab) => {
-    tabPinned.current = true;
-    setTab(next);
+  const applyTheme = useCallback((next: ThemeMode) => {
+    setTheme(next);
+    setViewports((previous) => ({
+      A: { ...previous.A, bg: next === "graphite" ? "dark" : "white" },
+      B: { ...previous.B, bg: next === "graphite" ? "dark" : "white" },
+    }));
   }, []);
 
-  const addEvidence = useCallback((record: EvidenceRecord) => {
-    setEvidence((prev) => {
-      if (prev.some((r) => r.database === record.database && r.id === record.id)) return prev;
-      return [...prev, record];
-    });
-  }, []);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme === "graphite" ? "graphite" : "");
+    localStorage.setItem("biostructure.theme", theme);
+  }, [theme]);
 
-  const applyArtifact = useCallback(
-    (artifact: Artifact) => {
-      if (artifact.kind === "structure") {
-        setSource(artifact.source);
-        setLabel(artifact.label);
-        if (artifact.info) setStructure(artifact.info);
-        if (!tabPinned.current) setTab("structure");
-      } else if (artifact.kind === "render") {
-        setSource((prev) => prev ?? artifact.source);
-        if (artifact.structure) setStructure(artifact.structure);
-        setRenders((prev) => [artifact, ...prev].slice(0, 8));
-        if (!tabPinned.current) setTab("renders");
-      } else if (artifact.kind === "evidence") {
-        addEvidence(artifact.record);
-      }
+  const handleResidues = useCallback(
+    (key: ViewportKey, chains: ChainResidues | undefined) => {
+      setResidueChains((previous) => ({ ...previous, [key]: chains }));
     },
-    [addEvidence],
+    [],
   );
 
+  const handleCameraChange = useCallback(
+    (key: ViewportKey, camera: { orientation: number[]; distance: number }) => {
+      if (!syncCamera) return;
+      const other: ViewportKey = key === "A" ? "B" : "A";
+      viewportRefs.current[other]?.applyCamera(camera);
+    },
+    [syncCamera],
+  );
+
+  const handleSyncCamera = useCallback((checked: boolean) => {
+    setSyncCamera(checked);
+    if (checked) {
+      const camera = viewportRefs.current.A?.getCamera();
+      if (camera) viewportRefs.current.B?.applyCamera(camera);
+    }
+  }, []);
+
+  const handleRep = useCallback((key: ViewportKey, rep: StructureRep) => {
+    setViewports((previous) => ({
+      ...previous,
+      [key]: { ...previous[key], rep },
+    }));
+  }, []);
+
+  const handleColor = useCallback((key: ViewportKey, color: StructureColor) => {
+    setViewports((previous) => ({
+      ...previous,
+      [key]: { ...previous[key], color },
+    }));
+  }, []);
+
+  const handleToggleBg = useCallback((key: ViewportKey) => {
+    setViewports((previous) => ({
+      ...previous,
+      [key]: { ...previous[key], bg: previous[key].bg === "white" ? "dark" : "white" },
+    }));
+  }, []);
+
+  const handleResetCamera = useCallback(
+    (key: ViewportKey) => {
+      const targets: ViewportKey[] = syncCamera ? ["A", "B"] : [key];
+      for (const target of targets) viewportRefs.current[target]?.resetCamera();
+    },
+    [syncCamera],
+  );
+
+  const handleSelectResidue = useCallback(
+    (residue: SelectedResidue) => {
+      setSelectedResidue(residue);
+      setActiveKey(residue.viewport);
+      viewportRefs.current[residue.viewport]?.focusResidue(residue.chain, residue.resno);
+      showToast(`Focused ${residueLabel(residue)}`);
+    },
+    [showToast],
+  );
+
+  const handleSession = useCallback(
+    (session: QuickSession) => {
+      nextTargetRef.current = "A";
+      setActiveSession(session.id);
+      setBreadcrumb(session.breadcrumb);
+      setSelectedResidue(null);
+      setResidueChains({ A: undefined, B: undefined });
+      mountSource("A", session.a);
+      mountSource("B", session.b);
+      setActiveKey("A");
+      setLayout("split");
+      showToast(`Loaded session: ${session.breadcrumb}`);
+    },
+    [mountSource, showToast],
+  );
+
+  const handleLoadPinned = useCallback(
+    (target: ViewportKey, item: { source: string; label: string }) => {
+      mountSource(target, item);
+      showToast(`Loaded ${sourceId(item.source)} into Viewport ${target}`);
+    },
+    [mountSource, showToast],
+  );
+
+  // ---- agent stream -------------------------------------------------------
   const patchMessage = useCallback((id: string, patch: Partial<ChatMessage>) => {
-    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+    setMessages((previous) =>
+      previous.map((message) => (message.id === id ? { ...message, ...patch } : message)),
+    );
   }, []);
 
   const pushStep = useCallback(
     (step: ToolTrace, assistantId: string) => {
       const next = [...stepsRef.current, step];
       stepsRef.current = next;
-      setSteps(next);
       patchMessage(assistantId, { trace: next });
     },
     [patchMessage],
@@ -166,12 +410,66 @@ export default function Workspace() {
 
   const updateStep = useCallback(
     (id: string, patch: Partial<ToolTrace>, assistantId: string) => {
-      const next = stepsRef.current.map((s) => (s.id === id ? { ...s, ...patch } : s));
+      const next = stepsRef.current.map((step) =>
+        step.id === id ? { ...step, ...patch } : step,
+      );
       stepsRef.current = next;
-      setSteps(next);
       patchMessage(assistantId, { trace: next });
     },
     [patchMessage],
+  );
+
+  const applyArtifact = useCallback(
+    (artifact: Artifact) => {
+      if (artifact.kind === "structure") {
+        const current = viewportsRef.current;
+        let target: ViewportKey;
+        if (current.A.source === artifact.source) target = "A";
+        else if (current.B.source === artifact.source) target = "B";
+        else {
+          target = nextTargetRef.current;
+          nextTargetRef.current = target === "A" ? "B" : "A";
+        }
+        mountSource(
+          target,
+          { source: artifact.source, label: artifact.label },
+          artifact.info,
+        );
+        return;
+      }
+
+      if (artifact.kind === "render") {
+        setRenders((previous) =>
+          [artifact, ...previous.filter((item) => item.id !== artifact.id)].slice(0, 8),
+        );
+        const current = viewportsRef.current;
+        const mounted = (["A", "B"] as const).some(
+          (key) => current[key].source === artifact.source,
+        );
+        if (!mounted && !current.A.source) {
+          mountSource("A", {
+            source: artifact.source,
+            label: artifact.structure.title ?? artifact.caption ?? artifact.source,
+          });
+        }
+        setInspectorTab("renders");
+        setInspectorCollapsed(false);
+        return;
+      }
+
+      if (artifact.kind === "evidence") {
+        setEvidence((previous) =>
+          previous.some(
+            (record) =>
+              record.database === artifact.record.database &&
+              record.id === artifact.record.id,
+          )
+            ? previous
+            : [...previous, artifact.record],
+        );
+      }
+    },
+    [mountSource],
   );
 
   const send = useCallback(
@@ -192,17 +490,15 @@ export default function Workspace() {
         createdAt: Date.now(),
       };
 
-      const history = [...messages, userMessage].map((m) => ({
-        role: m.role,
-        content: m.content,
+      const history = [...messages, userMessage].map((message) => ({
+        role: message.role,
+        content: message.content,
       }));
 
-      setMessages((prev) => [...prev, userMessage, assistantMessage]);
+      setMessages((previous) => [...previous, userMessage, assistantMessage]);
       setBusy(true);
-      setSteps([]);
       stepsRef.current = [];
       setThinking("");
-      tabPinned.current = false;
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -214,7 +510,7 @@ export default function Workspace() {
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: history, model }),
+          body: JSON.stringify({ messages: history, model: model || undefined }),
           signal: controller.signal,
         });
 
@@ -234,7 +530,7 @@ export default function Workspace() {
         let buffer = "";
         let finished = false;
 
-        while (true) {
+        while (!finished) {
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
@@ -308,18 +604,15 @@ export default function Workspace() {
                 finished = true;
                 break;
             }
+            if (finished) break;
           }
-
           if (finished) {
             await reader.cancel().catch(() => {});
-            break;
           }
         }
       } catch (error) {
         if ((error as Error).name === "AbortError") {
-          patchMessage(assistantMessage.id, {
-            content: assistantText || "_Stopped._",
-          });
+          patchMessage(assistantMessage.id, { content: assistantText || "_Stopped._" });
         } else {
           const message = error instanceof Error ? error.message : String(error);
           patchMessage(assistantMessage.id, {
@@ -343,23 +636,48 @@ export default function Workspace() {
   const newChat = useCallback(() => {
     abortRef.current?.abort();
     setMessages([]);
-    setSteps([]);
     stepsRef.current = [];
     setThinking("");
-    setSource(undefined);
-    setLabel(undefined);
-    setStructure(undefined);
-    setRenders([]);
     setEvidence([]);
-    setTab("structure");
-    setMobile("chat");
-    tabPinned.current = false;
-  }, []);
+    setRenders([]);
+    setResidueChains({ A: undefined, B: undefined });
+    setSelectedResidue(null);
+    setViewports((previous) => ({
+      A: {
+        source: undefined,
+        label: undefined,
+        info: undefined,
+        rep: "cartoon",
+        color: "chain",
+        bg: previous.A.bg,
+      },
+      B: {
+        source: undefined,
+        label: undefined,
+        info: undefined,
+        rep: "cartoon",
+        color: "plddt",
+        bg: previous.B.bg,
+      },
+    }));
+    setActiveKey("A");
+    setLayout("split");
+    setBreadcrumb("New_Inquiry");
+    setActiveSession("");
+    nextTargetRef.current = "A";
+    setInspectorTab("seq");
+    setInspectorCollapsed(false);
+    showToast("New session started");
+  }, [showToast]);
 
   const manualRender = useCallback(
-    async (style: string, highlightLigands: boolean) => {
+    async (key: ViewportKey, style: string, highlightLigands: boolean) => {
+      const viewport = viewports[key];
+      const source = viewport.source;
       if (!source || rendering) return;
+
       setRendering(true);
+      setRenderingKey(key);
       try {
         const response = await fetch("/api/render", {
           method: "POST",
@@ -368,10 +686,10 @@ export default function Workspace() {
             source,
             style,
             color: "spectrum",
-            background: "white",
+            background: viewport.bg === "dark" ? "black" : "white",
             views: "front",
             highlight_ligands: highlightLigands,
-            label: label ?? source,
+            label: viewportTitle(viewport),
           }),
         });
         const data = await response.json();
@@ -381,88 +699,238 @@ export default function Workspace() {
           kind: "render",
           id: nextId("manual"),
           source,
-          caption: `Manual ${style} render`,
+          caption: `Manual ${style} render · Viewport ${key}`,
           images: data.images,
           structure: data.structure,
           spec: data.spec,
         };
-        setRenders((prev) => [artifact, ...prev].slice(0, 8));
-        setTab("renders");
-        tabPinned.current = true;
+        setRenders((previous) => [artifact, ...previous].slice(0, 8));
+        setInspectorTab("renders");
+        setInspectorCollapsed(false);
+        showToast(`PyMOL plate ready · Viewport ${key}`);
       } catch (error) {
-        setToast(error instanceof Error ? error.message : "Render failed");
+        showToast(error instanceof Error ? error.message : "Render failed");
       } finally {
         setRendering(false);
+        setRenderingKey(null);
       }
     },
-    [label, rendering, source],
+    [rendering, showToast, viewports],
   );
 
-  const selectedModelLabel = models.find((item) => item.name === model)?.label ?? model;
+  const pmlScript = useMemo(
+    () => buildPmlScript(viewports, selectedResidue),
+    [viewports, selectedResidue],
+  );
+
+  const handleCopyPml = useCallback(async () => {
+    const ok = await copyText(pmlScript);
+    showToast(ok ? "Copied PyMOL script to clipboard" : "Could not copy the PyMOL script");
+  }, [pmlScript, showToast]);
+
+  const handleExport = useCallback(
+    async (kind: ExportKind) => {
+      const key: ViewportKey = viewports[activeKey]?.source ? activeKey : "A";
+      const viewport = viewports[key];
+
+      if (kind === "pml") {
+        setInspectorTab("pml");
+        setInspectorCollapsed(false);
+        const ok = await copyText(pmlScript);
+        showToast(ok ? "Copied PyMOL script to clipboard" : "Could not copy the PyMOL script");
+        return;
+      }
+
+      if (!viewport.source) {
+        showToast(`No structure is mounted in Viewport ${key}.`);
+        return;
+      }
+
+      const id = sourceId(viewport.source);
+      try {
+        if (kind === "pdb") {
+          const response = await fetch(
+            `/api/structure?source=${encodeURIComponent(viewport.source)}`,
+            { cache: "no-store" },
+          );
+          if (!response.ok) throw new Error(`Coordinates unavailable (${response.status})`);
+          downloadBlob(`${id}.pdb`, await response.blob());
+          showToast(`Exported ${id}.pdb`);
+          return;
+        }
+
+        if (kind === "fasta") {
+          const info = viewport.info ?? (await ensureInfo(viewport.source));
+          const chains = info?.chains.filter((chain) => chain.sequence) ?? [];
+          if (chains.length === 0) throw new Error("No polymer sequence is available for this structure.");
+          const fasta = chains
+            .map(
+              (chain) =>
+                `>${id}|chain ${chain.id}|${chain.residues} residues\n${wrapSequence(chain.sequence)}`,
+            )
+            .join("\n");
+          downloadBlob(`${id}.fasta`, new Blob([fasta], { type: "text/plain;charset=utf-8" }));
+          showToast(`Exported ${id}.fasta`);
+          return;
+        }
+
+        const blob = await viewportRefs.current[key]?.snapshot();
+        if (!blob) throw new Error("Viewport snapshot is not ready yet.");
+        downloadBlob(`${id}_viewport.png`, blob);
+        showToast(`Exported ${id}_viewport.png`);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : "Export failed");
+      }
+    },
+    [activeKey, ensureInfo, pmlScript, showToast, viewports],
+  );
+
+  const handleViewportActivate = useCallback((key: ViewportKey) => {
+    setActiveKey(key);
+  }, []);
+
+  const handleInspectorTab = useCallback((next: InspectorTab) => {
+    setInspectorTab(next);
+    setInspectorCollapsed(false);
+  }, []);
+
+  const setViewportRefA = useCallback((handle: StructureViewportHandle | null) => {
+    viewportRefs.current.A = handle;
+  }, []);
+  const setViewportRefB = useCallback((handle: StructureViewportHandle | null) => {
+    viewportRefs.current.B = handle;
+  }, []);
+
+  const activeViewport = viewports[activeKey];
+  const contextLabel = activeViewport.source ? sourceId(activeViewport.source) : "none";
 
   return (
-    <div className="flex h-dvh flex-col text-ink">
-      <TopBar
+    <div className="text-primary flex h-dvh w-screen select-none flex-col overflow-hidden">
+      <WorkbenchTopBar
+        breadcrumb={breadcrumb}
+        layout={layout}
+        onLayout={setLayout}
+        syncCamera={syncCamera}
+        onSyncCamera={handleSyncCamera}
+        theme={theme}
+        onTheme={applyTheme}
         models={models}
         model={model}
         onModel={setModel}
         health={health}
-        pymolVersion={health?.pymolVersion}
         onNewChat={newChat}
-        mobile={mobile}
-        onMobile={setMobile}
+        onExport={handleExport}
+        mobileView={mobileView}
+        onMobileView={setMobileView}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <ExplorerRail
+          collapsed={railCollapsed}
+          onToggle={() => setRailCollapsed((value) => !value)}
+          activeSession={activeSession}
+          onSession={handleSession}
+          onLoad={handleLoadPinned}
+          viewportSources={{ A: viewports.A.source, B: viewports.B.source }}
+        />
+
         <div
-          className={`min-h-0 w-full shrink-0 flex-col border-r border-rule-strong bg-paper/70 lg:flex lg:w-[430px] xl:w-[470px] ${
-            mobile === "chat" ? "flex" : "hidden"
-          }`}
+          className={`${mobileView === "agent" ? "flex" : "hidden"} min-h-0 w-full shrink-0 lg:flex lg:w-[360px]`}
         >
-          <ChatPanel
+          <AgentPanel
             messages={messages}
             busy={busy}
-            model={selectedModelLabel}
+            thinking={thinking}
+            contextLabel={contextLabel}
             onSend={send}
             onStop={stop}
           />
         </div>
 
-        <div
-          className={`min-h-0 min-w-0 flex-1 lg:flex ${mobile === "studio" ? "flex" : "hidden"}`}
+        <main
+          className={`${mobileView === "stage" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex`}
         >
-          <Studio
-            tab={tab}
-            onTab={handleTab}
-            source={source}
-            label={label}
-            structure={structure}
-            renders={renders}
+          <div
+            id="molecularStage"
+            className="grid min-h-0 flex-1 overflow-hidden"
+            style={{
+              backgroundColor: "var(--border)",
+              gap: "1px",
+              gridTemplateColumns: layout === "single" ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))",
+            }}
+          >
+            <StructureViewport
+              ref={setViewportRefA}
+              viewportKey="A"
+              viewport={viewports.A}
+              selected={selectedResidue?.viewport === "A" ? selectedResidue : null}
+              active={activeKey === "A"}
+              rendering={rendering && renderingKey === "A"}
+              onActivate={() => handleViewportActivate("A")}
+              onRep={(rep) => handleRep("A", rep)}
+              onColor={(color) => handleColor("A", color)}
+              onToggleBg={() => handleToggleBg("A")}
+              onReset={() => handleResetCamera("A")}
+              onRender={() =>
+                void manualRender("A", QUICK_RENDER_STYLE[viewports.A.rep], true)
+              }
+              onResidues={handleResidues}
+              onCameraChange={handleCameraChange}
+            />
+
+            <StructureViewport
+              ref={setViewportRefB}
+              viewportKey="B"
+              viewport={viewports.B}
+              selected={selectedResidue?.viewport === "B" ? selectedResidue : null}
+              active={activeKey === "B"}
+              hidden={layout === "single"}
+              rendering={rendering && renderingKey === "B"}
+              onActivate={() => handleViewportActivate("B")}
+              onRep={(rep) => handleRep("B", rep)}
+              onColor={(color) => handleColor("B", color)}
+              onToggleBg={() => handleToggleBg("B")}
+              onReset={() => handleResetCamera("B")}
+              onRender={() =>
+                void manualRender("B", QUICK_RENDER_STYLE[viewports.B.rep], true)
+              }
+              onResidues={handleResidues}
+              onCameraChange={handleCameraChange}
+            />
+          </div>
+
+          <BioInspector
+            tab={inspectorTab}
+            onTab={handleInspectorTab}
+            collapsed={inspectorCollapsed}
+            onToggleCollapsed={() => setInspectorCollapsed((value) => !value)}
+            viewports={viewports}
+            activeKey={activeKey}
+            residueChains={residueChains}
+            selected={selectedResidue}
+            onSelectResidue={handleSelectResidue}
             evidence={evidence}
-            steps={steps}
-            thinking={thinking}
-            busy={busy}
+            renders={renders}
             rendering={rendering}
-            onManualRender={manualRender}
+            onRender={(key, style, highlightLigands) =>
+              void manualRender(key, style, highlightLigands)
+            }
+            pmlScript={pmlScript}
+            onCopyPml={() => void handleCopyPml()}
           />
-        </div>
+        </main>
       </div>
 
-      {toast && (
-        <div className="fixed bottom-4 right-4 z-50 flex max-w-sm animate-rise items-start gap-2.5 border border-rule-strong border-l-2 border-l-oxblood bg-card px-3 py-2.5 shadow-[4px_4px_0_0_rgba(27,26,23,0.12)]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-oxblood" />
-          <div className="min-w-0 flex-1">
-            <p className="lab-label text-oxblood">Notice</p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{toast}</p>
-          </div>
-          <button
-            onClick={() => setToast(null)}
-            className="flex size-5 shrink-0 items-center justify-center text-ink-faint transition hover:text-ink"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-      )}
+      <div
+        id="toast"
+        role="status"
+        aria-live="polite"
+        className={`surface-panel border-hairline font-mono-num text-primary fixed bottom-4 right-4 z-50 rounded-[4px] border px-3 py-1.5 text-[11px] shadow-sm transition-opacity duration-150 ${
+          toast ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        {toast ?? ""}
+      </div>
     </div>
   );
 }
