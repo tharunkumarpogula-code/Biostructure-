@@ -23,7 +23,7 @@ services:
       - key: LLM_PROVIDER
         value: gateway
       - key: AI_PROVIDER_ORDER
-        value: ollama-cloud,nvidia,huggingface,google
+        value: nvidia,ollama-cloud,huggingface,google,openai
       - key: AI_REQUEST_TIMEOUT_MS
         value: "120000"
       - key: AI_MAX_RETRIES
@@ -44,7 +44,7 @@ services:
       - key: NVIDIA_API_KEY
         sync: false
       - key: NVIDIA_MODEL
-        sync: false
+        value: nvidia/nemotron-3.5-lightning-30b-a3b
       - key: HF_TOKEN
         sync: false
       - key: HF_MODEL
