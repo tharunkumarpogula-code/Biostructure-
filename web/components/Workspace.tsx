@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type {
   AgentEvent,
   Artifact,
@@ -10,6 +17,15 @@ import type {
   StructureInfo,
   ToolTrace,
 } from "@/lib/types";
+import {
+  buildConversationTitle,
+  getHistoryServerSnapshot,
+  getHistorySnapshot,
+  makeConversationId,
+  removeConversation,
+  subscribeHistory,
+  upsertConversation,
+} from "@/lib/history";
 import {
   buildPmlScript,
   residueLabel,
@@ -136,6 +152,19 @@ export default function Workspace() {
   const [breadcrumb, setBreadcrumb] = useState("TP53_DNA_Binding_Study");
   const [activeSession, setActiveSession] = useState("tp53");
 
+  // Every page load starts with a fresh, empty draft conversation. Saved chats
+  // stay in the sidebar until the user opens one; a conversation id is only
+  // minted (client-side, on first send) once a message exists to persist.
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  // Remounts the message panel so newly opened chats start at the first message.
+  const [panelKey, setPanelKey] = useState(0);
+  const [railDrawerOpen, setRailDrawerOpen] = useState(false);
+  const conversations = useSyncExternalStore(
+    subscribeHistory,
+    getHistorySnapshot,
+    getHistoryServerSnapshot,
+  );
+
   const abortRef = useRef<AbortController | null>(null);
   const stepsRef = useRef<ToolTrace[]>([]);
   const viewportRefs = useRef<Record<ViewportKey, StructureViewportHandle | null>>({
@@ -150,6 +179,36 @@ export default function Workspace() {
   useEffect(() => {
     viewportsRef.current = viewports;
   }, [viewports]);
+
+  // Keep the active conversation snapshot in sync with the live workbench. The
+  // history store persists it to localStorage (debounced) and notifies the sidebar.
+  useEffect(() => {
+    if (messages.length === 0 || !activeConversationId) return;
+    upsertConversation({
+      id: activeConversationId,
+      title: buildConversationTitle(messages),
+      createdAt: messages[0]?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+      breadcrumb,
+      activeSession,
+      layout,
+      activeKey,
+      messages,
+      evidence,
+      renders,
+      viewports,
+    });
+  }, [
+    messages,
+    evidence,
+    renders,
+    viewports,
+    breadcrumb,
+    activeSession,
+    layout,
+    activeKey,
+    activeConversationId,
+  ]);
 
   const showToast = useCallback((message: string) => setToast(message), []);
 
@@ -370,6 +429,7 @@ export default function Workspace() {
 
   const handleSession = useCallback(
     (session: QuickSession) => {
+      setRailDrawerOpen(false);
       nextTargetRef.current = "A";
       setActiveSession(session.id);
       setBreadcrumb(session.breadcrumb);
@@ -386,6 +446,7 @@ export default function Workspace() {
 
   const handleLoadPinned = useCallback(
     (target: ViewportKey, item: { source: string; label: string }) => {
+      setRailDrawerOpen(false);
       mountSource(target, item);
       showToast(`Loaded ${sourceId(item.source)} into Viewport ${target}`);
     },
@@ -495,6 +556,9 @@ export default function Workspace() {
         content: message.content,
       }));
 
+      // The first message of an empty draft mints its conversation id. Both
+      // updates batch together so the history effect sees the id and messages.
+      if (!activeConversationId) setActiveConversationId(makeConversationId());
       setMessages((previous) => [...previous, userMessage, assistantMessage]);
       setBusy(true);
       stepsRef.current = [];
@@ -626,7 +690,7 @@ export default function Workspace() {
         abortRef.current = null;
       }
     },
-    [applyArtifact, busy, messages, model, patchMessage, pushStep, updateStep],
+    [activeConversationId, applyArtifact, busy, messages, model, patchMessage, pushStep, updateStep],
   );
 
   const stop = useCallback(() => {
@@ -635,6 +699,9 @@ export default function Workspace() {
 
   const newChat = useCallback(() => {
     abortRef.current?.abort();
+    setBusy(false);
+    setActiveConversationId(null);
+    setPanelKey((value) => value + 1);
     setMessages([]);
     stepsRef.current = [];
     setThinking("");
@@ -667,8 +734,73 @@ export default function Workspace() {
     nextTargetRef.current = "A";
     setInspectorTab("seq");
     setInspectorCollapsed(false);
+    setRailDrawerOpen(false);
     showToast("New session started");
   }, [showToast]);
+
+  const openConversation = useCallback(
+    (id: string) => {
+      setRailDrawerOpen(false);
+      if (id === activeConversationId) return;
+      const conversation = conversations.find((item) => item.id === id);
+      if (!conversation) return;
+
+      abortRef.current?.abort();
+      setBusy(false);
+      stepsRef.current = [];
+      setThinking("");
+      setActiveConversationId(conversation.id);
+      setPanelKey((value) => value + 1);
+      setMessages(conversation.messages);
+      setEvidence(conversation.evidence);
+      setRenders(conversation.renders);
+
+      const restored: Record<ViewportKey, ViewportState> = {
+        A: { ...conversation.viewports.A },
+        B: { ...conversation.viewports.B },
+      };
+      setViewports(restored);
+      setActiveKey(conversation.activeKey === "B" ? "B" : "A");
+      setLayout(conversation.layout === "single" ? "single" : "split");
+      setBreadcrumb(conversation.breadcrumb || "New_Inquiry");
+      setActiveSession(conversation.activeSession || "");
+      setResidueChains({ A: undefined, B: undefined });
+      setSelectedResidue(null);
+      nextTargetRef.current = !restored.A.source
+        ? "A"
+        : !restored.B.source
+          ? "B"
+          : "A";
+      setInspectorTab("seq");
+      setInspectorCollapsed(false);
+
+      for (const key of ["A", "B"] as const) {
+        const source = restored[key].source;
+        if (source && !restored[key].info) void ensureInfo(source);
+      }
+      showToast("Conversation opened");
+    },
+    [activeConversationId, conversations, ensureInfo, showToast],
+  );
+
+  const deleteConversation = useCallback(
+    (id: string) => {
+      removeConversation(id);
+      if (id === activeConversationId) newChat();
+    },
+    [activeConversationId, newChat],
+  );
+
+  const handleHistory = useCallback(() => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 1280px)").matches
+    ) {
+      setRailCollapsed((value) => !value);
+    } else {
+      setRailDrawerOpen((value) => !value);
+    }
+  }, []);
 
   const manualRender = useCallback(
     async (key: ViewportKey, style: string, highlightLigands: boolean) => {
@@ -819,25 +951,61 @@ export default function Workspace() {
         onModel={setModel}
         health={health}
         onNewChat={newChat}
+        onHistory={handleHistory}
+        historyCount={conversations.length}
         onExport={handleExport}
         mobileView={mobileView}
         onMobileView={setMobileView}
       />
 
+      {railDrawerOpen && (
+        <div className="fixed inset-0 z-40 flex xl:hidden">
+          <button
+            type="button"
+            aria-label="Close workspace sidebar"
+            className="absolute inset-0 bg-black/35"
+            onClick={() => setRailDrawerOpen(false)}
+          />
+          <div className="relative z-10 flex h-full shadow-xl">
+            <ExplorerRail
+              collapsed={false}
+              onToggle={() => setRailDrawerOpen(false)}
+              activeSession={activeSession}
+              onSession={handleSession}
+              onLoad={handleLoadPinned}
+              viewportSources={{ A: viewports.A.source, B: viewports.B.source }}
+              conversations={conversations}
+              activeConversationId={activeConversationId}
+              onSelectConversation={openConversation}
+              onDeleteConversation={deleteConversation}
+              onNewChat={newChat}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <ExplorerRail
-          collapsed={railCollapsed}
-          onToggle={() => setRailCollapsed((value) => !value)}
-          activeSession={activeSession}
-          onSession={handleSession}
-          onLoad={handleLoadPinned}
-          viewportSources={{ A: viewports.A.source, B: viewports.B.source }}
-        />
+        <div className="hidden shrink-0 xl:flex">
+          <ExplorerRail
+            collapsed={railCollapsed}
+            onToggle={() => setRailCollapsed((value) => !value)}
+            activeSession={activeSession}
+            onSession={handleSession}
+            onLoad={handleLoadPinned}
+            viewportSources={{ A: viewports.A.source, B: viewports.B.source }}
+            conversations={conversations}
+            activeConversationId={activeConversationId}
+            onSelectConversation={openConversation}
+            onDeleteConversation={deleteConversation}
+            onNewChat={newChat}
+          />
+        </div>
 
         <div
           className={`${mobileView === "agent" ? "flex" : "hidden"} min-h-0 w-full shrink-0 lg:flex lg:w-[360px]`}
         >
           <AgentPanel
+            key={panelKey}
             messages={messages}
             busy={busy}
             thinking={thinking}

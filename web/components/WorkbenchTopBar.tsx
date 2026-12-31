@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Cpu, Plus } from "lucide-react";
+import { Cpu, History as HistoryIcon, Plus } from "lucide-react";
 import type { ModelInfo } from "@/lib/types";
 import type { ExportKind, HealthInfo, LayoutMode, ThemeMode } from "@/lib/workbench";
 
@@ -18,6 +18,8 @@ interface Props {
   onModel: (model: string) => void;
   health: HealthInfo | null;
   onNewChat: () => void;
+  onHistory: () => void;
+  historyCount: number;
   onExport: (kind: ExportKind) => void;
   mobileView: "agent" | "stage";
   onMobileView: (view: "agent" | "stage") => void;
@@ -36,6 +38,8 @@ export default function WorkbenchTopBar({
   onModel,
   health,
   onNewChat,
+  onHistory,
+  historyCount,
   onExport,
   mobileView,
   onMobileView,
@@ -80,6 +84,28 @@ export default function WorkbenchTopBar({
   return (
     <header className="surface-panel border-hairline z-30 flex h-[42px] min-h-[42px] shrink-0 items-center justify-between gap-2 border-b px-2 sm:gap-3 sm:px-3">
       <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+        <button
+          type="button"
+          onClick={onHistory}
+          className="btn-flat relative flex h-[26px] w-[26px] shrink-0 items-center justify-center xl:hidden"
+          title={
+            historyCount > 0
+              ? `Open conversation history (${historyCount})`
+              : "Open conversation history"
+          }
+          aria-label="Open conversation history"
+        >
+          <HistoryIcon className="h-3.5 w-3.5" />
+          {historyCount > 0 && (
+            <span
+              className="font-mono-num absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[8px] font-semibold leading-none text-white"
+              style={{ backgroundColor: "var(--accent)" }}
+            >
+              {historyCount > 9 ? "9+" : historyCount}
+            </span>
+          )}
+        </button>
+
         <div className="flex shrink-0 items-center gap-2">
           <svg
             width="18"

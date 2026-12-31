@@ -49,11 +49,26 @@ export default function AgentPanel({
   onStop,
 }: Props) {
   const [input, setInput] = useState("");
+  const streamRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const didMountRef = useRef(false);
+  const prevCountRef = useRef(0);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // Opening a saved conversation shows it from the first message. Only live
+    // turns (a new message was added or the agent is working) follow the end.
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      prevCountRef.current = messages.length;
+      streamRef.current?.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+    const grew = messages.length > prevCountRef.current;
+    prevCountRef.current = messages.length;
+    if (busy || grew) {
+      endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
   }, [messages, busy]);
 
   useEffect(() => {
@@ -113,7 +128,11 @@ export default function AgentPanel({
         </div>
       </div>
 
-      <div id="agentStream" className="min-h-0 flex-1 select-text space-y-3.5 overflow-y-auto p-3">
+      <div
+        ref={streamRef}
+        id="agentStream"
+        className="min-h-0 flex-1 select-text space-y-3.5 overflow-y-auto p-3"
+      >
         {messages.length === 0 ? (
           <div className="space-y-3">
             <div className="surface-subtle border-hairline rounded-[5px] border p-3">
