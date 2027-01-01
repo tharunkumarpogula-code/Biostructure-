@@ -49,22 +49,28 @@ import ExplorerRail, { type QuickSession } from "./ExplorerRail";
 import StructureViewport, { type StructureViewportHandle } from "./StructureViewport";
 import WorkbenchTopBar from "./WorkbenchTopBar";
 
-const INITIAL_VIEWPORTS: Record<ViewportKey, ViewportState> = {
+// Every page load starts as a fresh empty chat. Quick Sessions only load when
+// the user explicitly clicks one in the sidebar.
+const emptyViewports = (
+  previous?: Record<ViewportKey, ViewportState>,
+): Record<ViewportKey, ViewportState> => ({
   A: {
-    source: "pdb:1TUP",
-    label: "p53–DNA complex",
+    source: undefined,
+    label: undefined,
+    info: undefined,
     rep: "cartoon",
     color: "chain",
-    bg: "white",
+    bg: previous?.A.bg ?? "white",
   },
   B: {
-    source: "alphafold:P04637",
-    label: "TP53 · AlphaFold",
+    source: undefined,
+    label: undefined,
+    info: undefined,
     rep: "cartoon",
     color: "plddt",
-    bg: "white",
+    bg: previous?.B.bg ?? "white",
   },
-};
+});
 
 const QUICK_RENDER_STYLE: Record<StructureRep, string> = {
   cartoon: "cartoon",
@@ -133,7 +139,7 @@ export default function Workspace() {
   const [mobileView, setMobileView] = useState<"agent" | "stage">("agent");
 
   const [viewports, setViewports] =
-    useState<Record<ViewportKey, ViewportState>>(INITIAL_VIEWPORTS);
+    useState<Record<ViewportKey, ViewportState>>(() => emptyViewports());
   const [activeKey, setActiveKey] = useState<ViewportKey>("A");
   const [residueChains, setResidueChains] = useState<
     Record<ViewportKey, ChainResidues | undefined>
@@ -150,8 +156,8 @@ export default function Workspace() {
   const [model, setModel] = useState("");
   const [health, setHealth] = useState<HealthInfo | null>(null);
 
-  const [breadcrumb, setBreadcrumb] = useState("TP53_DNA_Binding_Study");
-  const [activeSession, setActiveSession] = useState("tp53");
+  const [breadcrumb, setBreadcrumb] = useState("New_Inquiry");
+  const [activeSession, setActiveSession] = useState("");
 
   // Every page load starts with a fresh, empty draft conversation. Saved chats
   // stay in the sidebar until the user opens one; a conversation id is only
@@ -347,11 +353,6 @@ export default function Workspace() {
   useEffect(() => {
     if (model) localStorage.setItem("bioagent.model", model);
   }, [model]);
-
-  useEffect(() => {
-    void ensureInfo(INITIAL_VIEWPORTS.A.source ?? "");
-    void ensureInfo(INITIAL_VIEWPORTS.B.source ?? "");
-  }, [ensureInfo]);
 
   const applyTheme = useCallback((next: ThemeMode) => {
     setTheme(next);
@@ -782,24 +783,7 @@ export default function Workspace() {
     setRenders([]);
     setResidueChains({ A: undefined, B: undefined });
     setSelectedResidue(null);
-    setViewports((previous) => ({
-      A: {
-        source: undefined,
-        label: undefined,
-        info: undefined,
-        rep: "cartoon",
-        color: "chain",
-        bg: previous.A.bg,
-      },
-      B: {
-        source: undefined,
-        label: undefined,
-        info: undefined,
-        rep: "cartoon",
-        color: "plddt",
-        bg: previous.B.bg,
-      },
-    }));
+    setViewports((previous) => emptyViewports(previous));
     setActiveKey("A");
     setLayout("split");
     setBreadcrumb("New_Inquiry");
