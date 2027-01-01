@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Trash2,
   User,
+  UserPlus,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -61,7 +62,7 @@ interface SettingsModalProps {
 }
 
 const TABS: { id: SettingsTab; label: string; icon: LucideIcon; hint: string }[] = [
-  { id: "profile", label: "Profile", icon: User, hint: "Login, logout and local profile" },
+  { id: "profile", label: "Profile", icon: User, hint: "Login, signup, logout and local profile" },
   { id: "subscription", label: "Subscription", icon: Crown, hint: "Current plan and included features" },
   { id: "usage", label: "Usage & Billing", icon: BarChart3, hint: "Live AI usage and billing status" },
   { id: "notifications", label: "Notifications", icon: Bell, hint: "Toast and browser notification preferences" },
@@ -302,11 +303,14 @@ const inputClass =
 /* Profile                                                                     */
 /* -------------------------------------------------------------------------- */
 
+type ProfileFormMode = "login" | "signup" | "edit";
+
 function ProfileSection() {
   const [profile, setProfile] = useState<LocalProfile>(() => loadProfile());
-  const [formOpen, setFormOpen] = useState(false);
+  const [formMode, setFormMode] = useState<ProfileFormMode | null>(null);
   const [name, setName] = useState(profile.name);
   const [email, setEmail] = useState(profile.email);
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -319,16 +323,26 @@ function ProfileSection() {
       .join("");
   }, [profile.name]);
 
-  const openForm = () => {
-    setName(profile.name);
-    setEmail(profile.email);
+  const hasSavedDetails = Boolean(profile.name || profile.email);
+
+  const openForm = (mode: ProfileFormMode) => {
+    setName(mode === "signup" ? "" : profile.name);
+    setEmail(mode === "signup" ? "" : profile.email);
+    setConfirmEmail("");
     setFormError(null);
     setNotice(null);
-    setFormOpen(true);
+    setFormMode(mode);
+  };
+
+  const closeForm = () => {
+    setFormMode(null);
+    setConfirmEmail("");
+    setFormError(null);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!formMode) return;
     const cleanName = name.trim();
     const cleanEmail = email.trim();
     if (cleanName.length < 2) {
@@ -337,6 +351,10 @@ function ProfileSection() {
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setFormError("Enter a valid email address.");
+      return;
+    }
+    if (formMode === "signup" && confirmEmail.trim().toLowerCase() !== cleanEmail.toLowerCase()) {
+      setFormError("Email addresses do not match.");
       return;
     }
     const wasSignedIn = profile.signedIn;
@@ -348,12 +366,14 @@ function ProfileSection() {
     };
     setProfile(next);
     saveProfile(next);
-    setFormOpen(false);
-    setFormError(null);
+    const completedMode = formMode;
+    closeForm();
     setNotice(
-      wasSignedIn
+      completedMode === "edit"
         ? "Profile details updated on this browser."
-        : "Logged in with a browser-local profile. No server account was created.",
+        : completedMode === "signup"
+          ? "Account created on this browser. No server account, password, or email verification was created."
+          : "Logged in with a browser-local profile. No server account was created.",
     );
   };
 
@@ -361,7 +381,7 @@ function ProfileSection() {
     const next: LocalProfile = { ...profile, signedIn: false };
     setProfile(next);
     saveProfile(next);
-    setFormOpen(false);
+    closeForm();
     setNotice("Logged out. Your saved name and email stay on this browser until removed.");
   };
 
@@ -370,17 +390,15 @@ function ProfileSection() {
     setProfile({ ...DEFAULT_PROFILE });
     setName("");
     setEmail("");
-    setFormOpen(false);
+    closeForm();
     setNotice("Local profile data removed from this browser.");
   };
-
-  const hasSavedDetails = Boolean(profile.name || profile.email);
 
   return (
     <div className="space-y-4">
       <SectionHeading
         title="Profile"
-        description="Login, logout and profile details for this workbench."
+        description="Login, signup, logout and profile details for this workbench."
       />
 
       <div className="surface-subtle border-hairline rounded-[6px] border p-3.5">
@@ -407,7 +425,7 @@ function ProfileSection() {
             <div className="text-muted mt-0.5 truncate text-[11px]">
               {profile.signedIn
                 ? profile.email || "No email saved"
-                : "Log in to personalise this browser workbench."}
+                : "Log in or sign up to personalise this browser workbench."}
             </div>
             {profile.signedIn && profile.signedInAt && (
               <div className="font-mono-num text-muted mt-0.5 text-[10px]">
@@ -419,13 +437,19 @@ function ProfileSection() {
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {!profile.signedIn ? (
-            <PrimaryButton onClick={openForm}>
-              <LogIn className="h-3.5 w-3.5" />
-              Log in
-            </PrimaryButton>
+            <>
+              <PrimaryButton onClick={() => openForm("login")}>
+                <LogIn className="h-3.5 w-3.5" />
+                Log in
+              </PrimaryButton>
+              <SecondaryButton onClick={() => openForm("signup")}>
+                <UserPlus className="h-3.5 w-3.5" />
+                Sign up
+              </SecondaryButton>
+            </>
           ) : (
             <>
-              <PrimaryButton onClick={openForm}>
+              <PrimaryButton onClick={() => openForm("edit")}>
                 <Pencil className="h-3.5 w-3.5" />
                 Edit profile
               </PrimaryButton>
@@ -453,13 +477,17 @@ function ProfileSection() {
           </div>
         )}
 
-        {formOpen && (
+        {formMode && (
           <form
             onSubmit={submit}
             className="surface-panel border-hairline mt-3 space-y-3 rounded-[5px] border p-3"
           >
             <div className="text-primary text-[11.5px] font-semibold">
-              {profile.signedIn ? "Edit profile details" : "Log in to this browser"}
+              {formMode === "edit"
+                ? "Edit profile details"
+                : formMode === "signup"
+                  ? "Sign up for this browser"
+                  : "Log in to this browser"}
             </div>
             <label className="text-secondary block text-[11px]">
               Display name
@@ -485,18 +513,49 @@ function ProfileSection() {
                 className={inputClass}
               />
             </label>
+            {formMode === "signup" && (
+              <label className="text-secondary block text-[11px]">
+                Confirm email
+                <input
+                  type="email"
+                  value={confirmEmail}
+                  onChange={(event) => setConfirmEmail(event.target.value)}
+                  placeholder="Re-enter your email"
+                  autoComplete="off"
+                  maxLength={120}
+                  className={inputClass}
+                />
+              </label>
+            )}
             {formError && <Notice tone="warn">{formError}</Notice>}
             <div className="flex flex-wrap items-center gap-1.5">
               <PrimaryButton type="submit">
-                <LogIn className="h-3.5 w-3.5" />
-                {profile.signedIn ? "Save changes" : "Log in"}
+                {formMode === "edit" ? (
+                  <Pencil className="h-3.5 w-3.5" />
+                ) : formMode === "signup" ? (
+                  <UserPlus className="h-3.5 w-3.5" />
+                ) : (
+                  <LogIn className="h-3.5 w-3.5" />
+                )}
+                {formMode === "edit" ? "Save changes" : formMode === "signup" ? "Sign up" : "Log in"}
               </PrimaryButton>
-              <SecondaryButton onClick={() => setFormOpen(false)}>Cancel</SecondaryButton>
+              <SecondaryButton onClick={closeForm}>Cancel</SecondaryButton>
             </div>
-            <p className="text-muted text-[10.5px] leading-relaxed">
-              This is a browser-local profile for the current demo. It does not create a
-              server account, password, or verified identity.
-            </p>
+            {formMode === "signup" ? (
+              <p className="text-muted text-[10.5px] leading-relaxed">
+                Sign up creates a browser-local profile. Your display name and email are saved
+                only in this browser; no server account, password, email verification, or
+                recovery is created.
+                {hasSavedDetails
+                  ? " Signing up replaces the local profile already saved in this browser."
+                  : ""}
+              </p>
+            ) : (
+              <p className="text-muted text-[10.5px] leading-relaxed">
+                This is a browser-local profile for the current demo. It does not create a
+                server account, password, or verified identity.
+              </p>
+            )}
           </form>
         )}
       </div>
@@ -516,8 +575,8 @@ function ProfileSection() {
             <Info className="text-muted mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               <span className="text-primary font-medium">Guest access:</span> you can keep using
-              the full workbench without logging in. Logging in only personalises the local
-              profile display.
+              the full workbench without logging in or signing up. Both only personalise the
+              local profile display.
             </span>
           </li>
           <li className="flex items-start gap-2">
