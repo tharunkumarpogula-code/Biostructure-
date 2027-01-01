@@ -505,8 +505,14 @@ const StructureViewport = forwardRef<StructureViewportHandle, Props>(function St
     [applyCamera, getCamera],
   );
 
+  const stageLabel =
+    viewport.stage === "original"
+      ? "Stage 1 · Original"
+      : viewport.stage === "modified"
+        ? "Stage 2 · Modified"
+        : null;
   const title = source
-    ? `${sourceId(source)} · ${viewportTitle(viewport)}`
+    ? `${stageLabel ? `${stageLabel} · ` : ""}${sourceId(source)} · ${viewportTitle(viewport)}`
     : "No structure mounted";
 
   return (
@@ -525,6 +531,18 @@ const StructureViewport = forwardRef<StructureViewportHandle, Props>(function St
           <span className="btn-active font-mono-num shrink-0 rounded-[3px] px-1.5 py-[1px] text-[10px] font-semibold">
             {viewportKey}
           </span>
+          {stageLabel && (
+            <span
+              className="font-mono-num shrink-0 rounded-[3px] border px-1.5 py-[1px] text-[10px] font-semibold"
+              style={{
+                borderColor: "var(--accent-border)",
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              {stageLabel}
+            </span>
+          )}
           <span
             id={`title${viewportKey}`}
             className="font-mono-num text-primary truncate text-[11.5px] font-medium"

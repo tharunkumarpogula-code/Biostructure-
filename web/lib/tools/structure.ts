@@ -6,7 +6,7 @@ import type { ToolDefinition } from "./shared";
 const pymolHeaders = (): Record<string, string> | undefined =>
   PYMOL_TOKEN ? { "X-PyMOL-Token": PYMOL_TOKEN } : undefined;
 
-function normalizeSource(raw: unknown): string {
+export function normalizeSource(raw: unknown): string {
   const value = str(raw).trim();
   if (!value) throw new Error("Missing structure source");
   if (/^\d[A-Za-z0-9]{3}$/.test(value)) return `pdb:${value.toUpperCase()}`;

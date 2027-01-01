@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Loader2, TriangleAlert, X } from "lucide-react";
-import type { ChatMessage, Clarification } from "@/lib/types";
+import type { ChatMessage, Clarification, EditArtifact } from "@/lib/types";
 
 const EXAMPLES = [
   {
@@ -325,6 +325,8 @@ function Message({
         </div>
       )}
 
+      {message.edits?.map((edit) => <EditExplanationCard key={edit.id} edit={edit} />)}
+
       {message.clarification && (
         <ClarificationCard
           clarification={message.clarification}
@@ -352,6 +354,104 @@ function Message({
         <div className="flex items-start gap-2 rounded-[4px] border border-[var(--hotspot-border)] bg-[var(--hotspot-bg)] px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--hotspot-ink)]">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{message.error}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EditExplanationCard({ edit }: { edit: EditArtifact }) {
+  const explanation = edit.explanation;
+  return (
+    <div className="surface-subtle border-hairline select-text space-y-2 rounded-[5px] border p-2.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono-num text-muted text-[10px] font-semibold uppercase tracking-wider">
+          Molecule edit
+        </span>
+        <span
+          className="font-mono-num rounded-[3px] border px-1.5 py-[1px] text-[10px] font-semibold"
+          style={{
+            borderColor: "var(--accent-border)",
+            backgroundColor: "var(--accent-soft)",
+            color: "var(--accent)",
+          }}
+        >
+          Stage 1 · Original → Stage 2 · Modified
+        </span>
+      </div>
+      <div className="font-mono-num text-secondary text-[10px] leading-relaxed">
+        Viewport A = Stage 1 original ({edit.originalLabel || edit.originalSource}) · Viewport B =
+        Stage 2 modified ({edit.modifiedLabel || edit.modifiedSource})
+      </div>
+
+      <div>
+        <div className="font-mono-num text-muted mb-0.5 text-[10px] font-semibold uppercase tracking-wider">
+          Brief explanation
+        </div>
+        <p className="text-primary text-[12px] leading-relaxed">{explanation.brief}</p>
+      </div>
+
+      {explanation.actions.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="font-mono-num text-muted text-[10px] font-semibold uppercase tracking-wider">
+            Actions &amp; consequences
+          </div>
+          {explanation.actions.map((action, index) => (
+            <div
+              key={`${action.op}-${index}`}
+              className="surface-panel border-hairline rounded-[4px] border px-2.5 py-1.5"
+            >
+              <div className="text-primary text-[11.5px] font-semibold">
+                {action.label}
+                {action.target && (
+                  <span className="text-muted font-normal"> · {action.target}</span>
+                )}
+              </div>
+              <div className="font-mono-num text-secondary mt-0.5 text-[10.5px]">
+                {action.summary}
+              </div>
+              <p className="text-secondary mt-1 text-[11.5px] leading-relaxed">
+                {action.consequence}
+              </p>
+              {action.caveat && (
+                <p className="mt-1 flex items-start gap-1 text-[11px] leading-snug text-[var(--hotspot-ink)]">
+                  <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" />
+                  <span>{action.caveat}</span>
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <details
+        className="surface-panel border-hairline rounded-[4px] border px-2.5 py-1.5"
+        open
+      >
+        <summary className="font-mono-num text-secondary cursor-pointer select-none text-[11px]">
+          Detailed explanation
+        </summary>
+        <div className="text-secondary mt-1.5 whitespace-pre-wrap text-[11.5px] leading-relaxed">
+          {explanation.detailed}
+        </div>
+      </details>
+
+      {explanation.caveats.length > 0 && (
+        <details className="surface-panel border-hairline rounded-[4px] border px-2.5 py-1.5">
+          <summary className="font-mono-num text-secondary cursor-pointer select-none text-[11px]">
+            Caveats &amp; assumptions ({explanation.caveats.length})
+          </summary>
+          <ul className="text-secondary mt-1.5 list-disc space-y-1 pl-4 text-[11px] leading-relaxed">
+            {explanation.caveats.map((caveat, index) => (
+              <li key={index}>{caveat}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {explanation.sources.length > 0 && (
+        <div className="font-mono-num text-muted text-[10px] leading-relaxed">
+          Grounded in: {explanation.sources.join(" · ")}
         </div>
       )}
     </div>

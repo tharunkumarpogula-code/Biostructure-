@@ -6,6 +6,7 @@ import type { Database as DbName, EvidenceRecord } from "@/lib/types";
 const DB_STYLES: Record<DbName, { badge: string; dot: string }> = {
   UniProt: { badge: "border-cobalt/40 text-cobalt", dot: "bg-cobalt" },
   "RCSB PDB": { badge: "border-lab-green/40 text-lab-green", dot: "bg-lab-green" },
+  "RCSB CCD": { badge: "border-brass/50 text-brass", dot: "bg-brass" },
   "AlphaFold DB": { badge: "border-brass/50 text-brass", dot: "bg-brass" },
   "NCBI Gene": { badge: "border-lamp-warn/50 text-lamp-warn", dot: "bg-lamp-warn" },
   InterPro: { badge: "border-oxblood/40 text-oxblood", dot: "bg-oxblood" },

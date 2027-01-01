@@ -40,6 +40,7 @@ import {
   type StructureRep,
   type ThemeMode,
   type ViewportKey,
+  type ViewportStage,
   type ViewportState,
 } from "@/lib/workbench";
 import AgentPanel from "./AgentPanel";
@@ -258,7 +259,7 @@ export default function Workspace() {
   const mountSource = useCallback(
     (
       target: ViewportKey,
-      item: { source: string; label: string },
+      item: { source: string; label: string; stage?: ViewportStage },
       providedInfo?: StructureInfo,
     ) => {
       if (providedInfo) infoCacheRef.current.set(item.source, providedInfo);
@@ -269,6 +270,7 @@ export default function Workspace() {
           ...previous[target],
           source: item.source,
           label: item.label,
+          stage: item.stage,
           info: cached ?? (previous[target].source === item.source ? previous[target].info : undefined),
         },
       }));
@@ -481,7 +483,51 @@ export default function Workspace() {
   );
 
   const applyArtifact = useCallback(
-    (artifact: Artifact) => {
+    (artifact: Artifact, assistantId?: string) => {
+      if (artifact.kind === "edit") {
+        // A molecule edit always occupies both stages: Viewport A = original,
+        // Viewport B = modified. The explanation card is attached to the
+        // assistant message that triggered it.
+        if (assistantId) {
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    edits: [
+                      ...(message.edits ?? []).filter((item) => item.id !== artifact.id),
+                      artifact,
+                    ],
+                  }
+                : message,
+            ),
+          );
+        }
+        mountSource(
+          "A",
+          {
+            source: artifact.originalSource,
+            label: artifact.originalLabel || sourceId(artifact.originalSource),
+            stage: "original",
+          },
+          artifact.originalInfo,
+        );
+        mountSource(
+          "B",
+          {
+            source: artifact.modifiedSource,
+            label: artifact.modifiedLabel || artifact.label || sourceId(artifact.modifiedSource),
+            stage: "modified",
+          },
+          artifact.info,
+        );
+        setLayout("split");
+        setActiveKey("B");
+        setSelectedResidue(null);
+        nextTargetRef.current = "A";
+        return;
+      }
+
       if (artifact.kind === "structure") {
         const current = viewportsRef.current;
         let target: ViewportKey;
@@ -570,11 +616,28 @@ export default function Workspace() {
       let assistantText = "";
       let thinkingText = "";
 
+      const live = viewportsRef.current;
+      const workspaceContext = {
+        activeKey,
+        viewports: {
+          A: live.A.source
+            ? { source: live.A.source, label: live.A.label, stage: live.A.stage }
+            : undefined,
+          B: live.B.source
+            ? { source: live.B.source, label: live.B.label, stage: live.B.stage }
+            : undefined,
+        },
+      };
+
       try {
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: history, model: model || undefined }),
+          body: JSON.stringify({
+            messages: history,
+            model: model || undefined,
+            context: workspaceContext,
+          }),
           signal: controller.signal,
         });
 
@@ -651,7 +714,7 @@ export default function Workspace() {
                 break;
               }
               case "artifact": {
-                applyArtifact(event.artifact);
+                applyArtifact(event.artifact, assistantMessage.id);
                 break;
               }
               case "clarify": {
@@ -690,7 +753,17 @@ export default function Workspace() {
         abortRef.current = null;
       }
     },
-    [activeConversationId, applyArtifact, busy, messages, model, patchMessage, pushStep, updateStep],
+    [
+      activeConversationId,
+      activeKey,
+      applyArtifact,
+      busy,
+      messages,
+      model,
+      patchMessage,
+      pushStep,
+      updateStep,
+    ],
   );
 
   const stop = useCallback(() => {

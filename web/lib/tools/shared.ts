@@ -11,11 +11,24 @@ export interface ToolResult {
   artifacts?: Artifact[];
 }
 
+/** Snapshot of what the live workbench currently has mounted. */
+export interface ViewportContext {
+  source?: string;
+  label?: string;
+  stage?: "original" | "modified";
+}
+
+export interface ToolContext {
+  viewports?: { A?: ViewportContext; B?: ViewportContext };
+  activeKey?: "A" | "B";
+  activeSource?: string;
+}
+
 export interface ToolDefinition {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
-  run: (args: Record<string, unknown>) => Promise<ToolResult>;
+  run: (args: Record<string, unknown>, context?: ToolContext) => Promise<ToolResult>;
 }
 
 interface CacheEntry {

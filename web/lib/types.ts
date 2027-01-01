@@ -1,6 +1,7 @@
 export type Database =
   | "UniProt"
   | "RCSB PDB"
+  | "RCSB CCD"
   | "AlphaFold DB"
   | "NCBI Gene"
   | "InterPro"
@@ -75,6 +76,39 @@ export interface RenderSpec {
   compare_with?: string | null;
 }
 
+export interface EditAction {
+  op: string;
+  label: string;
+  target?: string;
+  summary: string;
+  consequence: string;
+  caveat?: string;
+}
+
+export interface EditExplanation {
+  brief: string;
+  detailed: string;
+  actions: EditAction[];
+  caveats: string[];
+  sources: string[];
+}
+
+export interface EditArtifact {
+  kind: "edit";
+  id: string;
+  originalSource: string;
+  modifiedSource: string;
+  label: string;
+  originalLabel: string;
+  modifiedLabel: string;
+  info: StructureInfo;
+  originalInfo?: StructureInfo;
+  operations: Record<string, unknown>[];
+  changes?: Record<string, unknown>;
+  warnings: string[];
+  explanation: EditExplanation;
+}
+
 export type Artifact =
   | {
       kind: "render";
@@ -96,7 +130,8 @@ export type Artifact =
       kind: "evidence";
       id: string;
       record: EvidenceRecord;
-    };
+    }
+  | EditArtifact;
 
 export interface ClarificationOption {
   id: "protein" | "peptide" | "dna" | "rna";
@@ -146,6 +181,7 @@ export interface ChatMessage {
   content: string;
   trace?: ToolTrace[];
   clarification?: Clarification;
+  edits?: EditArtifact[];
   createdAt: number;
   error?: string;
 }

@@ -1,6 +1,7 @@
 import { checkRateLimit, clientKeyFromRequest } from "@/lib/ai/rate-limit";
 import { runAgent } from "@/lib/agent";
 import { DEFAULT_MODEL } from "@/lib/llm";
+import type { ToolContext, ViewportContext } from "@/lib/tools/shared";
 import type { AgentEvent } from "@/lib/types";
 
 export const maxDuration = 300;
@@ -8,6 +9,37 @@ export const maxDuration = 300;
 interface ChatBody {
   model?: string;
   messages?: { role: "user" | "assistant"; content: string }[];
+  context?: unknown;
+}
+
+const SOURCE_RE = /^[a-zA-Z]+:[A-Za-z0-9_-]{1,80}$/;
+
+function sanitizeViewport(raw: unknown): ViewportContext | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const record = raw as Record<string, unknown>;
+  const source = typeof record.source === "string" ? record.source.trim() : "";
+  if (!source || !SOURCE_RE.test(source)) return undefined;
+  const label =
+    typeof record.label === "string" ? record.label.trim().slice(0, 160) : undefined;
+  const stage =
+    record.stage === "original" || record.stage === "modified" ? record.stage : undefined;
+  return { source, ...(label ? { label } : {}), ...(stage ? { stage } : {}) };
+}
+
+function sanitizeContext(raw: unknown): ToolContext | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const record = raw as Record<string, unknown>;
+  const viewportsRaw =
+    record.viewports && typeof record.viewports === "object"
+      ? (record.viewports as Record<string, unknown>)
+      : {};
+  const A = sanitizeViewport(viewportsRaw.A);
+  const B = sanitizeViewport(viewportsRaw.B);
+  if (!A && !B) return undefined;
+  const activeKey = record.activeKey === "B" ? "B" : "A";
+  const activeSource =
+    (activeKey === "B" ? B?.source : A?.source) ?? A?.source ?? B?.source;
+  return { viewports: { A, B }, activeKey, activeSource };
 }
 
 export async function POST(request: Request) {
@@ -44,6 +76,7 @@ export async function POST(request: Request) {
   }
 
   const model = body.model?.trim() || DEFAULT_MODEL;
+  const context = sanitizeContext(body.context);
   const controller = new AbortController();
   const encoder = new TextEncoder();
 
@@ -70,6 +103,7 @@ export async function POST(request: Request) {
         await runAgent({
           model,
           history,
+          context,
           signal: controller.signal,
           emit: send,
         });

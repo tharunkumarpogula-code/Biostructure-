@@ -1,4 +1,4 @@
-import type { Artifact, ChatMessage, EvidenceRecord, ToolTrace } from "./types";
+import type { Artifact, ChatMessage, EditArtifact, EvidenceRecord, ToolTrace } from "./types";
 import type {
   LayoutMode,
   StructureColor,
@@ -78,6 +78,8 @@ function normalizeViewports(value: unknown): Record<ViewportKey, ViewportState> 
       source: typeof item.source === "string" && item.source ? item.source : undefined,
       label: typeof item.label === "string" && item.label ? item.label : undefined,
       info: item.info && typeof item.info === "object" ? item.info : undefined,
+      stage:
+        item.stage === "original" || item.stage === "modified" ? item.stage : undefined,
       rep: REPS.includes(item.rep as StructureRep) ? (item.rep as StructureRep) : fallback.rep,
       color: COLORS.includes(item.color as StructureColor)
         ? (item.color as StructureColor)
@@ -125,6 +127,22 @@ function normalizeMessages(value: unknown): ChatMessage[] {
         );
     }
 
+    let edits: EditArtifact[] | undefined;
+    if (Array.isArray(message.edits)) {
+      const valid = message.edits.filter(
+        (item): item is EditArtifact =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          item.kind === "edit" &&
+          typeof item.id === "string" &&
+          typeof item.originalSource === "string" &&
+          typeof item.modifiedSource === "string" &&
+          Boolean(item.explanation) &&
+          typeof item.explanation === "object",
+      );
+      if (valid.length > 0) edits = valid;
+    }
+
     messages.push({
       id: message.id,
       role: message.role,
@@ -135,6 +153,7 @@ function normalizeMessages(value: unknown): ChatMessage[] {
           : Date.now(),
       ...(trace ? { trace } : {}),
       ...(message.clarification ? { clarification: message.clarification } : {}),
+      ...(edits ? { edits } : {}),
       ...(typeof message.error === "string" ? { error: message.error } : {}),
     });
   }

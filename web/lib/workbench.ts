@@ -4,6 +4,7 @@ export type ViewportKey = "A" | "B";
 export type StructureRep = "cartoon" | "surface" | "sticks" | "ball+stick";
 export type StructureColor = "chain" | "plddt" | "secondary" | "hydro";
 export type ViewportBg = "white" | "dark";
+export type ViewportStage = "original" | "modified";
 
 export interface ResidueEntry {
   resno: number;
@@ -25,6 +26,8 @@ export interface ViewportState {
   source?: string;
   label?: string;
   info?: StructureInfo;
+  /** Set when the viewport is part of a Stage 1 original / Stage 2 modified pair. */
+  stage?: ViewportStage;
   rep: StructureRep;
   color: StructureColor;
   bg: ViewportBg;
@@ -63,6 +66,7 @@ export const COLORS: { id: StructureColor; label: string }[] = [
 
 export const DB_LABELS: Record<string, string> = {
   "RCSB PDB": "RCSB PDB",
+  "RCSB CCD": "RCSB CCD",
   "AlphaFold DB": "AlphaFold DB",
   "NCBI Gene": "NCBI Gene",
   InterPro: "InterPro",
@@ -76,6 +80,7 @@ export function sourceDb(source?: string): string {
   if (prefix === "pdb") return "RCSB PDB";
   if (prefix === "alphafold") return "AlphaFold DB";
   if (prefix === "built") return "Built model";
+  if (prefix === "edited") return "Edited model";
   if (prefix === "uniprot") return "UniProt";
   return prefix ? prefix.toUpperCase() : "Structure";
 }
@@ -155,13 +160,19 @@ export function buildPmlScript(
     const source = viewport.source ?? "";
     const id = sourceId(source).replace(/[^A-Za-z0-9_-]/g, "_");
     const objectName = `obj_${key}`;
+    const stageNote = viewport.stage
+      ? ` · ${viewport.stage === "original" ? "Stage 1 original" : "Stage 2 modified"}`
+      : "";
     lines.push("");
-    lines.push(`# Viewport ${key}: ${viewportTitle(viewport)} (${source})`);
+    lines.push(`# Viewport ${key}${stageNote}: ${viewportTitle(viewport)} (${source})`);
     if (source.startsWith("pdb:")) {
       lines.push(`fetch ${sourceId(source)}, ${objectName}`);
     } else if (source.startsWith("alphafold:")) {
       lines.push(`# Download ${source} from /api/structure?source=${source}`);
       lines.push(`load AF-${id}.pdb, ${objectName}`);
+    } else if (source.startsWith("edited:")) {
+      lines.push(`# Download ${source} from /api/structure?source=${source}`);
+      lines.push(`load edited_${id}.pdb, ${objectName}`);
     } else {
       lines.push(`# Export ${source} from /api/structure?source=${source}`);
       lines.push(`load ${id}.pdb, ${objectName}`);
@@ -170,8 +181,13 @@ export function buildPmlScript(
 
   if (mounted.length === 2) {
     lines.push("");
-    lines.push("# Superpose the two mounted structures on polymer C-alpha atoms");
-    lines.push("align obj_B and polymer and name CA, obj_A and polymer and name CA");
+    if (viewports.A.stage === "original" && viewports.B.stage === "modified") {
+      lines.push("# Stage 1 original (left) and Stage 2 modified (right) share the same camera");
+      lines.push("# Zoom both viewports to the edited site to inspect the change.");
+    } else {
+      lines.push("# Superpose the two mounted structures on polymer C-alpha atoms");
+      lines.push("align obj_B and polymer and name CA, obj_A and polymer and name CA");
+    }
   }
 
   lines.push("");
