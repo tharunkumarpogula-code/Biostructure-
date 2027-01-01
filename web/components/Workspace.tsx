@@ -19,6 +19,7 @@ import type {
 } from "@/lib/types";
 import {
   buildConversationTitle,
+  clearAllConversations,
   getHistoryServerSnapshot,
   getHistorySnapshot,
   makeConversationId,
@@ -26,6 +27,11 @@ import {
   subscribeHistory,
   upsertConversation,
 } from "@/lib/history";
+import {
+  areInAppToastsEnabled,
+  notifyTurnComplete,
+  type SettingsTab,
+} from "@/lib/settings";
 import {
   buildPmlScript,
   residueLabel,
@@ -46,6 +52,7 @@ import {
 import AgentPanel from "./AgentPanel";
 import BioInspector, { type InspectorTab, type RenderArtifact } from "./BioInspector";
 import ExplorerRail, { type QuickSession } from "./ExplorerRail";
+import SettingsModal from "./SettingsModal";
 import StructureViewport, { type StructureViewportHandle } from "./StructureViewport";
 import WorkbenchTopBar from "./WorkbenchTopBar";
 
@@ -166,6 +173,8 @@ export default function Workspace() {
   // Remounts the message panel so newly opened chats start at the first message.
   const [panelKey, setPanelKey] = useState(0);
   const [railDrawerOpen, setRailDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
   const conversations = useSyncExternalStore(
     subscribeHistory,
     getHistorySnapshot,
@@ -217,7 +226,16 @@ export default function Workspace() {
     activeConversationId,
   ]);
 
-  const showToast = useCallback((message: string) => setToast(message), []);
+  const showToast = useCallback((message: string) => {
+    if (!areInAppToastsEnabled()) return;
+    setToast(message);
+  }, []);
+
+  const openSettings = useCallback((tab: SettingsTab) => {
+    setRailDrawerOpen(false);
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -616,6 +634,8 @@ export default function Workspace() {
 
       let assistantText = "";
       let thinkingText = "";
+      let turnCompleted = false;
+      let turnHadError = false;
 
       const live = viewportsRef.current;
       const workspaceContext = {
@@ -723,12 +743,14 @@ export default function Workspace() {
                 break;
               }
               case "error": {
+                turnHadError = true;
                 patchMessage(assistantMessage.id, { error: event.message });
                 break;
               }
               case "status":
                 break;
               case "done":
+                turnCompleted = true;
                 finished = true;
                 break;
             }
@@ -752,6 +774,9 @@ export default function Workspace() {
       } finally {
         setBusy(false);
         abortRef.current = null;
+        if (turnCompleted && !turnHadError && assistantText.trim()) {
+          notifyTurnComplete();
+        }
       }
     },
     [
@@ -794,6 +819,11 @@ export default function Workspace() {
     setRailDrawerOpen(false);
     showToast("New session started");
   }, [showToast]);
+
+  const clearLocalHistory = useCallback(() => {
+    clearAllConversations();
+    newChat();
+  }, [newChat]);
 
   const openConversation = useCallback(
     (id: string) => {
@@ -1036,6 +1066,7 @@ export default function Workspace() {
               onSelectConversation={openConversation}
               onDeleteConversation={deleteConversation}
               onNewChat={newChat}
+              onOpenSettings={openSettings}
             />
           </div>
         </div>
@@ -1055,6 +1086,7 @@ export default function Workspace() {
             onSelectConversation={openConversation}
             onDeleteConversation={deleteConversation}
             onNewChat={newChat}
+            onOpenSettings={openSettings}
           />
         </div>
 
@@ -1156,6 +1188,15 @@ export default function Workspace() {
       >
         {toast ?? ""}
       </div>
+
+      {settingsOpen && (
+        <SettingsModal
+          initialTab={settingsTab}
+          onClose={() => setSettingsOpen(false)}
+          onClearHistory={clearLocalHistory}
+          historyCount={conversations.length}
+        />
+      )}
     </div>
   );
 }

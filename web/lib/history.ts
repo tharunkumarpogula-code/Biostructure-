@@ -371,3 +371,19 @@ export function removeConversation(id: string): void {
   schedulePersist();
   notifyHistoryListeners();
 }
+
+/** Clears every saved conversation from this browser immediately. */
+export function clearAllConversations(): void {
+  if (typeof window === "undefined") return;
+  if (persistTimer !== null) {
+    window.clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  cachedConversations = [];
+  try {
+    window.localStorage.removeItem(HISTORY_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+  notifyHistoryListeners();
+}

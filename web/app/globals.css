@@ -150,6 +150,33 @@ select option {
   color: var(--accent);
 }
 
+.btn-primary {
+  border: 1px solid var(--accent);
+  background-color: var(--accent);
+  color: #ffffff;
+  border-radius: 4px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn-danger {
+  border: 1px solid var(--hotspot-border);
+  background-color: var(--hotspot-bg);
+  color: var(--hotspot-ink);
+  border-radius: 4px;
+  transition: filter 120ms ease;
+}
+
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
 .rail-anim {
   transition: width 160ms ease;
 }

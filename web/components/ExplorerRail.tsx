@@ -1,7 +1,14 @@
 "use client";
 
-import { History as HistoryIcon, Plus, Trash2 } from "lucide-react";
+import {
+  History as HistoryIcon,
+  Plus,
+  Settings as SettingsIcon,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { formatConversationTime, type Conversation } from "@/lib/history";
+import type { SettingsTab } from "@/lib/settings";
 import type { ViewportKey } from "@/lib/workbench";
 import { sourceId } from "@/lib/workbench";
 
@@ -61,6 +68,7 @@ interface Props {
   onSelectConversation: (id: string) => void;
   onDeleteConversation: (id: string) => void;
   onNewChat: () => void;
+  onOpenSettings: (tab: SettingsTab) => void;
 }
 
 function SessionIcon() {
@@ -93,6 +101,7 @@ export default function ExplorerRail({
   onSelectConversation,
   onDeleteConversation,
   onNewChat,
+  onOpenSettings,
 }: Props) {
   return (
     <aside
@@ -322,6 +331,52 @@ export default function ExplorerRail({
             </div>
           )}
         </div>
+      </div>
+
+      <div className="border-hairline mt-auto shrink-0 border-t p-2">
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenSettings("profile")}
+              title="Settings"
+              aria-label="Open settings"
+              className="btn-flat flex h-8 w-8 items-center justify-center"
+            >
+              <SettingsIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenSettings("profile")}
+              title="Profile"
+              aria-label="Open profile"
+              className="btn-flat flex h-8 w-8 items-center justify-center"
+            >
+              <UserRound className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenSettings("profile")}
+              title="Open settings"
+              className="btn-flat flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-medium"
+            >
+              <SettingsIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Settings</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenSettings("profile")}
+              title="Open profile settings"
+              className="btn-flat flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-medium"
+            >
+              <UserRound className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Profile</span>
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );
